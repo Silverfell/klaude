@@ -51,7 +51,7 @@ Setup checks every destination before writing anything, and stops if a prompt is
 
 ### `/klawde`
 
-Run it at the start of every session. (The name avoids colliding with Claude Code's built-in `/init`.) It creates the records if they are missing, checks the log's schema version, reads the brief and `guidelines.md` if it is there, then prints the last five entries and the open tasks verbatim, with the git dirty state. It summarizes nothing.
+Run it at the start of every session. (The name avoids colliding with Claude Code's built-in `/init`.) It creates the records if they are missing, checks the log's schema version, reads the brief and `guidelines.md` if it is there, then reads the last five entries and the open tasks without printing them. It prints a one-sentence brief, the open task count and the git dirty state, and summarizes nothing.
 
 ### `/close`
 
