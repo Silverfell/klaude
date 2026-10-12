@@ -1,0 +1,3 @@
+# The brief is a four-field primer with no size limit and no checker
+
+`BRIEFING.md` holds Purpose, Scope, Key decisions and Areas, one line each, stating what is true now; non-goals, do-not-touch, environment quirks, breaking-change context, current focus, next steps and open questions were removed with no replacement because each was a place for the model to write prose. There is no character or line limit and no checker, since every limit that counted lines failed and a checker is the model's judgment; the user reads the brief now and then and says what to fix. A change is never silent: what the user said is written and stated back, and what the model derived is proposed as an exact line and written only once the user answers.

@@ -8,19 +8,28 @@ while [ -L "$self" ]; do
   case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac
 done
 SCRIPT_DIR="$(cd "$(dirname "$self")" && pwd)"
+TARGET_DIR="$(pwd)"
+# shellcheck source=lib.sh
 . "$SCRIPT_DIR/lib.sh"
 
-TARGET_DIR="$(pwd)"
-
 usage() {
-  echo "Usage: setup.sh [--claude|--codex|--both]"
-  echo "  --claude   Install for Claude Code (CLAUDE.md + .claude/commands/)"
-  echo "  --codex    Install for Codex (AGENTS.md + .agents/skills/)"
-  echo "  --both     Install both layouts"
-  echo "  With no flag, you are prompted to choose."
+  echo "Usage: setup.sh [--claude|--codex|--both] [--copy] [--insert] [--replace-legacy]"
+  echo "  --claude          Install for Claude Code (the klawde block in CLAUDE.md)"
+  echo "  --codex           Install for Codex (the klawde block in AGENTS.md)"
+  echo "  --both            Install for both"
+  echo "  --copy            Also copy the skills into .claude/skills/ and/or .agents/skills/,"
+  echo "                    instead of installing the plugin. Pick one: plugin or copy."
+  echo "  --insert          Insert the block at the top of an existing CLAUDE.md/AGENTS.md"
+  echo "                    that is not klawde's, without asking"
+  echo "  --replace-legacy  Replace a pre-2.0 klawde contract that has your changes in it,"
+  echo "                    without asking (your changes stay in the backup)"
+  echo "  With no target flag, you are prompted to choose."
 }
 
 TARGET=""
+COPY="no"
+INSERT="no"
+REPLACE_LEGACY="no"
 set_target() {
   if [ -n "$TARGET" ]; then
     echo "Error: specify only one of --claude, --codex, or --both." >&2
@@ -33,6 +42,9 @@ for arg in "$@"; do
     --claude) set_target claude ;;
     --codex)  set_target codex ;;
     --both)   set_target both ;;
+    --copy)   COPY="yes" ;;
+    --insert) INSERT="yes" ;;
+    --replace-legacy) REPLACE_LEGACY="yes" ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Error: unknown argument '$arg'." >&2; usage >&2; exit 1 ;;
   esac
@@ -58,105 +70,57 @@ if [ -z "$TARGET" ]; then
   esac
 fi
 
-# Prompt before clobbering an existing destination. 0 = write, 1 = skip.
-should_write() {
-  local dst="$1"
-  if [ -f "$dst" ]; then
-    echo "$dst already exists. Overwrite? [y/N]"
-    prompt_read confirm
-    if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-      echo "Skipped $dst."
-      return 1
-    fi
-  fi
-  return 0
-}
+select_contracts "$TARGET"
 
-install_claude() {
-  local dst="$TARGET_DIR/CLAUDE.md"
-  if should_write "$dst"; then
-    cp "$SCRIPT_DIR/template/CLAUDE.md" "$dst"
-    echo "Copied $dst."
-  fi
-  for cmd in klawde.md close.md upgrade_klawde.md; do
-    dst="$TARGET_DIR/.claude/commands/$cmd"
-    if should_write "$dst"; then
-      mkdir -p "$(dirname "$dst")"
-      cp "$SCRIPT_DIR/template/$cmd" "$dst"
-      echo "Copied $dst."
-    fi
-  done
-  for artifact in changes-schema.sql; do
-    dst="$TARGET_DIR/.claude/$artifact"
-    if should_write "$dst"; then
-      mkdir -p "$(dirname "$dst")"
-      cp "$SCRIPT_DIR/template/$artifact" "$dst"
-      echo "Copied $dst."
-    fi
-  done
-}
-
-install_skill() { # <name> <template file> <description>
-  local name="$1" src="$2" desc="$3"
-  local dst="$TARGET_DIR/.agents/skills/$name/SKILL.md"
-  if should_write "$dst"; then
-    mkdir -p "$(dirname "$dst")"
-    build_skill_file "$SCRIPT_DIR/template/$src" "$name" "$desc" "$dst"
-    echo "Wrote $dst."
-  fi
-}
-
-install_codex() {
-  local dst="$TARGET_DIR/AGENTS.md"
-  if should_write "$dst"; then
-    rewrite_codex "$SCRIPT_DIR/template/CLAUDE.md" > "$dst"
-    echo "Wrote $dst."
-  fi
-  install_skill klawde klawde.md "$KLAWDE_SKILL_DESC"
-  install_skill close close.md "$CLOSE_SKILL_DESC"
-  install_skill upgrade_klawde upgrade_klawde.md "$UPGRADE_KLAWDE_SKILL_DESC"
-  for artifact in changes-schema.sql; do
-    dst="$TARGET_DIR/.agents/$artifact"
-    if should_write "$dst"; then
-      mkdir -p "$(dirname "$dst")"
-      cp "$SCRIPT_DIR/template/$artifact" "$dst"
-      echo "Copied $dst."
-    fi
-  done
-}
-
-# guidelines.md is the same file in both layouts, so it is written once
-# regardless of target: writing it per layout would prompt --both users to
-# overwrite the file the first layout just installed.
-install_guidelines() {
-  local dst="$TARGET_DIR/guidelines.md"
-  if should_write "$dst"; then
-    cp "$SCRIPT_DIR/template/guidelines.md" "$dst"
-    echo "Copied $dst."
-  fi
-}
-
-# Refuse symlinked, unwritable and blocked destinations before any write.
-if [ "$TARGET" != "codex" ]; then
-  check_no_symlink "$TARGET_DIR/CLAUDE.md"
-  for path in "$TARGET_DIR/CLAUDE.md" "$TARGET_DIR/.claude/commands/klawde.md" \
-              "$TARGET_DIR/.claude/commands/close.md" \
-              "$TARGET_DIR/.claude/commands/upgrade_klawde.md" \
-              "$TARGET_DIR/.claude/changes-schema.sql"; do
-    check_dest "$path"
-  done
-fi
-if [ "$TARGET" != "claude" ]; then
-  check_no_symlink "$TARGET_DIR/AGENTS.md"
-  for path in "$TARGET_DIR/AGENTS.md" "$TARGET_DIR/.agents/skills/klawde/SKILL.md" \
-              "$TARGET_DIR/.agents/skills/close/SKILL.md" \
-              "$TARGET_DIR/.agents/skills/upgrade_klawde/SKILL.md" \
-              "$TARGET_DIR/.agents/changes-schema.sql"; do
-    check_dest "$path"
-  done
-fi
+# Refuse unwritable, blocked, symlinked-out and broken destinations before any write.
+for name in "${CONTRACT_NAMES[@]}"; do check_contract_dest "$TARGET_DIR/$name"; done
 check_dest "$TARGET_DIR/guidelines.md"
+for f in "${KLAWDE_ROOT_FILES[@]}"; do check_dest "$TARGET_DIR/$f"; done
+if [ "$COPY" = "yes" ]; then
+  while IFS= read -r root; do
+    for s in "${KLAWDE_SKILLS[@]}"; do
+      if [ -L "$root/skills/$s" ]; then
+        bad_dest "$(rel "$root/skills/$s") is a symlink; remove it first."
+      else
+        check_dest "$root/skills/$s/SKILL.md"
+      fi
+    done
+  done <<< "$(copy_roots "$TARGET")"
+fi
 gate_preflight
+
+# Every question is asked before the first write, so a "no" or a closed stdin
+# leaves the project as it was.
+decide_contracts setup
+
+# A file the template would replace: 0 = write, 1 = keep. Identical files are kept silently.
+should_write() { # <src> <dst>
+  if [ ! -e "$2" ]; then return 0; fi
+  if cmp -s "$1" "$2"; then return 1; fi
+  if confirm "$(rel "$2") already exists. Overwrite?"; then return 0; fi
+  echo "Keeping $(rel "$2")."
+  return 1
+}
+WRITE_GUIDELINES="no"
+if should_write "$SCRIPT_DIR/template/guidelines.md" "$TARGET_DIR/guidelines.md"; then WRITE_GUIDELINES="yes"; fi
+ROOT_WRITE=()
+for f in "${KLAWDE_ROOT_FILES[@]}"; do
+  if should_write "$SCRIPT_DIR/template/$f" "$TARGET_DIR/$f"; then ROOT_WRITE+=("$f"); fi
+done
+COPY_ROOTS=()
+if [ "$COPY" = "yes" ]; then
+  while IFS= read -r root; do
+    differ=""
+    for s in "${KLAWDE_SKILLS[@]}"; do
+      if [ -e "$root/skills/$s" ] && ! dir_same "$SCRIPT_DIR/skills/$s" "$root/skills/$s"; then differ="$differ $s"; fi
+    done
+    if [ -z "$differ" ] || confirm "$(rel "$root")/skills/ already holds different copies of:$differ. Replace them?"; then
+      COPY_ROOTS+=("$root")
+    else
+      echo "Keeping the skill copies in $(rel "$root")/skills/."
+    fi
+  done <<< "$(copy_roots "$TARGET")"
+fi
 
 # From the first write onward, an abort must say the install may be partial.
 on_fail() {
@@ -165,18 +129,32 @@ on_fail() {
 }
 trap 'if [ $? -ne 0 ]; then on_fail; fi' EXIT
 
-case "$TARGET" in
-  claude) install_claude ;;
-  codex)  install_codex ;;
-  both)   install_claude; install_codex ;;
-esac
-install_guidelines
+apply_contracts
+if [ "$WRITE_GUIDELINES" = "yes" ]; then
+  cp "$SCRIPT_DIR/template/guidelines.md" "$TARGET_DIR/guidelines.md"
+  echo "Copied guidelines.md."
+fi
+for f in ${ROOT_WRITE[@]+"${ROOT_WRITE[@]}"}; do
+  cp "$SCRIPT_DIR/template/$f" "$TARGET_DIR/$f"
+  echo "Copied $f."
+done
+for root in ${COPY_ROOTS[@]+"${COPY_ROOTS[@]}"}; do copy_skills "$root"; done
 
 trap - EXIT
 echo ""
 echo "Done. Project initialized at $TARGET_DIR (target: $TARGET, source version: $(source_version))"
-echo "Run /klawde in Claude Code, or \$klawde in Codex, to start a session; it creates BRIEFING.md and changes.db on its first run."
-echo "guidelines.md at the project root is yours now: edit it, or delete it to turn those code rules off. Upgrades never write it."
-if [ "$TARGET" != "codex" ]; then
-  echo "If a Claude Code session is already open in this project, restart it: slash commands load at session start."
+echo ""
+if [ "$COPY" = "yes" ]; then
+  echo "The klawde skills are copied into the project:"
+  while IFS= read -r root; do echo "  $(rel "$root")/skills/"; done <<< "$(copy_roots "$TARGET")"
+  echo "upgrade.sh --copy refreshes them. Pick one: the plugin or these copies; with both, every command appears twice."
+else
+  echo "Next, install the klawde plugin (skip this if it is already installed):"
+  print_plugin_install "$TARGET"
+  print_plugin_update "$TARGET"
 fi
+echo ""
+if [ "$COPY" = "yes" ]; then codex_entry="\$klawde"; else codex_entry="\$klawde:klawde"; fi
+echo "Then start a session (restart one that is open) and run /klawde in Claude Code, or $codex_entry in Codex; it creates BRIEFING.md and changes.db on its first run."
+echo "guidelines.md at the project root is yours: edit it, or delete it to turn those code rules off. Upgrades never write it."
+echo "klawde-sql.md at the project root is klawde's: upgrade.sh overwrites it."

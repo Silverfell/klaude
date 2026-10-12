@@ -1,0 +1,19 @@
+{
+  "name": "klawde",
+  "version": "2.0.0",
+  "description": "Session harness for Claude Code and Codex: a four-field brief, an immutable SQLite log, a table of approved tasks, and the commands that read and write them.",
+  "author": {
+    "name": "Silverfell",
+    "url": "https://github.com/Silverfell/klaude"
+  },
+  "repository": "https://github.com/Silverfell/klaude",
+  "license": "MIT",
+  "keywords": ["harness", "session", "sqlite", "briefing", "log"],
+  "skills": [
+    "./skills/klawde",
+    "./skills/close",
+    "./skills/upgrade_klawde",
+    "./skills/interrogate",
+    "./skills/survey"
+  ]
+}

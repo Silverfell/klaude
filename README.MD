@@ -1,65 +1,88 @@
 # Klawde
 
-Klawde is a small session harness for Claude Code and Codex. It gives a project three records — a four-field primer, an immutable log of what happened, and a table of approved work that is not finished — and three commands that read and write them.
+Klawde is a small session harness for Claude Code and Codex. It gives a project three records — a four-field primer, an immutable log of what happened, and a table of approved work that is not finished — and five commands that read and write them.
 
 ## What it does
 
-- **Forces an explicit session start.** `/klawde` reads the records before any work begins, and creates them the first time.
+- **Forces an explicit session start.** The `klawde` command reads the records before any work begins, and creates them the first time.
 - **Keeps a primer.** `BRIEFING.md` holds four fields saying what this project is and how it is built, and nothing else.
 - **Keeps an immutable log.** `changes.db` records what happened, in three types. Entries are never edited, deleted or renumbered; the database enforces it.
-- **Keeps a task table.** `tasks` holds approved, unfinished work. Nothing else: no doubts, no maybes, no ideas nobody asked for.
+- **Keeps a task table.** `tasks` holds the work you approved that is not finished, and only that.
+- **Interviews and surveys on request.** `interrogate` questions a plan until nothing in it is assumed; `survey` looks for shallow modules worth deepening and reports them outside the project. Neither writes a record without your word.
 
 ## Installation
 
-Clone this repo somewhere local:
+Three steps. The commands come from a plugin; the contract and the reference files are written into your project by a script.
+
+### 1. Install the plugin
+
+Claude Code:
+
+```bash
+claude plugin marketplace add Silverfell/klaude
+claude plugin install klawde@silverfell
+```
+
+Codex:
+
+```bash
+codex plugin marketplace add Silverfell/klaude
+codex plugin add klawde@silverfell
+```
+
+Or skip the plugin and keep editable copies of the commands in the project: pass `--copy` to `setup.sh` in step 2, which copies the five command folders into `.claude/skills/` and/or `.agents/skills/`. Pick one: the plugin or the copies, never both, or every command appears twice.
+
+### 2. Run setup.sh
+
+Clone this repo somewhere local, move into your project, and run the setup script. It asks which target to install for; a flag skips the prompt:
 
 ```bash
 git clone https://github.com/Silverfell/klaude.git
-```
-
-Move into the project where you want it and run the setup script. It asks which target to install for; a flag skips the prompt:
-
-```bash
 cd /path/to/your/project
 /path/to/klaude/setup.sh            # prompts: [1] claude [2] codex [3] both
-/path/to/klaude/setup.sh --claude   # Claude Code
-/path/to/klaude/setup.sh --codex    # Codex
-/path/to/klaude/setup.sh --both     # both layouts
+/path/to/klaude/setup.sh --claude   # Claude Code: CLAUDE.md
+/path/to/klaude/setup.sh --codex    # Codex: AGENTS.md
+/path/to/klaude/setup.sh --both     # both files
+/path/to/klaude/setup.sh --copy     # also copy the commands into the project (no plugin)
+/path/to/klaude/setup.sh --insert   # add the block to an existing file of yours without asking
+/path/to/klaude/setup.sh --replace-legacy  # replace an edited pre-2.0 contract without asking
 ```
 
-For Claude Code, that copies into the current project:
+It writes into the project root:
 
-- `CLAUDE.md`
-- `.claude/commands/klawde.md`
-- `.claude/commands/close.md`
-- `.claude/commands/upgrade_klawde.md`
-- `.claude/changes-schema.sql`
+- the klawde contract, as a block between `<!-- klawde:begin v<major> -->` and `<!-- klawde:end -->`, where `<major>` is the plugin's major version, into `CLAUDE.md` (Claude Code) and/or `AGENTS.md` (Codex). The block is identical in both files.
+- `guidelines.md`. It is yours from then on; when one already exists and differs, setup asks before overwriting it.
+- `klawde-sql.md`, the forms the agent uses to read and write the log.
 
-For Codex, it writes the contract as `AGENTS.md` and installs the protocols as repo-level [skills](https://developers.openai.com/codex/skills), invoked as `$klawde`, `$close` and `$upgrade_klawde` (or picked from `/skills`):
+When `CLAUDE.md` or `AGENTS.md` already exists and is yours, setup asks before touching it; on yes, it backs the file up beside itself as `<file>.bak.<timestamp>`, puts the klawde block at the top, and leaves your content below it, unchanged. A whole-file klawde contract from before 2.0 is replaced by the block, with a backup beside it; one you added lines to is replaced only after you confirm, and your lines stay in the backup. Say no to either question and the file is left as it was, and the commands stop until it carries the block.
 
-- `AGENTS.md`
-- `.agents/skills/klawde/SKILL.md`
-- `.agents/skills/close/SKILL.md`
-- `.agents/skills/upgrade_klawde/SKILL.md`
-- `.agents/changes-schema.sql`
+Setup checks every destination before writing anything, and stops if a prompt is reached with stdin closed, so pass the flags for unattended runs. It does not create the records: the `klawde` command does that on its first run.
 
-Both layouts also get `guidelines.md` at the project root, written once even under `--both`.
+### 3. Restart and run the entry command
 
-Setup checks every destination before writing anything, and stops if a prompt is reached with stdin closed, so pass the flags for unattended runs. It does not create the records: `/klawde` does that on its first run. Restart any open Claude Code session afterwards, since slash commands load at session start.
+Restart any open session in the project, since commands and the contract load at session start, then run the `klawde` command. Commands are typed `/klawde` in Claude Code and `$klawde:klawde` in Codex; the same goes for the other four (`/close` and `$klawde:close`, and so on). Codex names a plugin's skills by plugin and skill, so the bare `$klawde` reaches the command only in a `--copy` install. In Claude Code the namespaced form `/klawde:klawde` always works, even when another plugin claims the bare name.
 
 ## The commands
 
-### `/klawde`
+### `klawde`
 
-Run it at the start of every session. (The name avoids colliding with Claude Code's built-in `/init`.) It creates the records if they are missing, checks the log's schema version, reads the brief and `guidelines.md` if it is there, then reads the last five entries and the open tasks without printing them. It prints a one-sentence brief, the open task count and the git dirty state, and summarizes nothing.
+Run it at the start of every session. (The name avoids colliding with Claude Code's built-in `/init`.) It checks that the contract matches the plugin, creates the records if they are missing, checks the log's schema version, reads the brief and `guidelines.md` if it is there, then reads the last five entries and the open tasks without printing them. It prints a one-sentence brief, the open task count and the git dirty state, and summarizes nothing.
 
-### `/close`
+### `close`
 
-Run it at the end of a session, or mid-session as a checkpoint. It is a sweep, not a reconstruction: it logs finished work that was not logged as it happened, closes any completed task that still has a row, updates any brief field whose fact changed, and reports the new serials and the open task count.
+Run it at the end of a session, or mid-session as a checkpoint. It is a sweep, not a reconstruction: it logs finished work that was not logged as it happened, closes any completed task that still has a row, updates any brief field whose fact changed, and reports the new serials and the open task count. When a record is missing it stops and sends you to the `klawde` command.
 
-### `/upgrade_klawde`
+### `upgrade_klawde`
 
-Run it once after `upgrade.sh`, and only then. It backs up `changes.db`, rewrites the log to the new schema, drops the retired tables, offers each open concern as a task, walks you through the brief's four fields, and offers `guidelines.md` if you have none.
+Run it after `upgrade.sh`, and only when the `klawde` command tells you the log's schema is older. It backs up `changes.db`, rewrites the log to the new schema, drops the retired tables, offers each open concern as a task, walks you through the brief's four fields, and offers `guidelines.md` if you have none.
+
+### `interrogate`
+
+Run it on a plan, a decision or an idea, or with nothing to take the one under discussion. It interviews you in rounds: each round is a numbered list of questions with a recommended answer under each, worded so "yes" accepts it, and you may answer by number. Facts it looks up itself in the code, the records and command output; only decisions are asked of you. It ends when nothing is left assumed and you confirm the list of settled decisions. Then it proposes each line worth keeping as the exact text with its home — a `Key decisions` line, a task, or a `decided` entry — and writes only what you approve. "Nothing to record" is a normal outcome. It builds nothing, and it runs only when you invoke it.
+
+### `survey`
+
+Run it in a spare moment, or before a big change with the change named. It looks for shallow modules that could become deep ones: one exploration subagent per hot spot (or per area you name), each candidate kept only if it passes the deletion test. The report is an HTML page in your OS temp directory, never in the project, with a before-and-after diagram and a strength badge per candidate; it opens in your browser and its path is printed. Then it stops and asks which candidate to explore, and interviews you through that one as `interrogate` does, offering to design the interface twice when its shape is the open question. Approved work becomes a task on your word; a rejected candidate becomes a `Key decisions` line only if you say it is a standing directive. One candidate per survey; zero candidates is a valid report.
 
 ## The records
 
@@ -72,7 +95,7 @@ A primer: not a design document, not a scratchpad, not a history. Four fields, o
 - `Key decisions` — architectural directives: what technology, used in what way, agreed between you and the agent.
 - `Areas` — the project's parts, at an architectural level.
 
-It holds what is true now: no reasons, no progress, no receipts, no history. There is no size limit and no checker; you read it now and then and say what to fix. A change is never silent: what you said is written and stated back to you, and what the agent derived is proposed as an exact line and written only once you answer.
+It holds what is true now, in the present tense. There is no size limit and no checker; you read it now and then and say what to fix. A change is never silent: what you said is written and stated back to you, and what the agent derived is proposed as an exact line and written only once you answer.
 
 ### `changes.db`
 
@@ -96,24 +119,57 @@ sqlite3 -readonly changes.db "SELECT line FROM log_lines ORDER BY serial DESC LI
 
 ### `guidelines.md`
 
-How code is written in this project: deviation labels, the core code rules, scope and communication, code and code craft, tools, architecture, reviews, decision rules and verification. It ships with klawde's defaults and is yours from that moment. `upgrade.sh` never writes it, not even when it is absent: deleting the file is how you turn those rules off. Only `/klawde` reads it, and it says nothing when it is gone.
+How code is written in this project: deviation labels, the core code rules, scope and communication, code and code craft, tools, architecture, reviews, decision rules and verification. It ships with klawde's defaults and is yours from that moment. `upgrade.sh` never writes it, not even when it is absent: deleting the file is how you turn those rules off. The commands read it when it is there and say nothing when it is gone.
+
+### `klawde-sql.md`
+
+The forms the agent uses for every read and write of `changes.db`. It belongs to the harness: `setup.sh` writes it, `upgrade.sh` overwrites it. Do not edit it. When it is missing, the agent runs no SQL and says so; `upgrade.sh` restores it.
 
 ## Upgrading
 
-An upgrade is two steps, in this order. First, copy the files:
+An upgrade is up to three steps, in this order.
+
+First, update the plugin:
 
 ```bash
-/path/to/klaude/upgrade.sh              # detects the install, then prompts
-/path/to/klaude/upgrade.sh --claude     # force Claude Code
-/path/to/klaude/upgrade.sh --codex      # force Codex
-/path/to/klaude/upgrade.sh --both       # force both layouts
-/path/to/klaude/upgrade.sh --no-backup  # skip the backup prompt, create no .bak files
+claude plugin update klawde@silverfell       # Claude Code
+codex plugin marketplace upgrade silverfell  # Codex
 ```
 
-With no target flag it detects the existing install and offers it as the default. A `CLAUDE.md` or `AGENTS.md` with no klawde files beside it may be your own, so it is overwritten only after you confirm. It optionally backs up what it overwrites, and deletes the two checker scripts older versions installed. It touches no record: `changes.db`, `BRIEFING.md` and `guidelines.md` are left as they are.
+Claude Code updates the plugin on its own only if you enable auto-update for the `silverfell` marketplace in `/plugin`. Codex never auto-updates a user marketplace. With `--copy`, skip this step; `upgrade.sh --copy` refreshes the copies.
 
-Second, in your agent, run `/upgrade_klawde` (`$upgrade_klawde` in Codex). This step is required: the new commands read `PRAGMA user_version` first and refuse to work against an older log. The migration keeps every entry with its serial and date, types them all `done`, folds the old `refs` text into the description, drops the retired tables, and rewrites the brief with your approval on each field. It backs the database up first and says where.
+Second, from the project directory, run the upgrade script:
+
+```bash
+/path/to/klaude/upgrade.sh                  # detects the install, then prompts
+/path/to/klaude/upgrade.sh --claude         # force Claude Code
+/path/to/klaude/upgrade.sh --codex          # force Codex
+/path/to/klaude/upgrade.sh --both           # force both files
+/path/to/klaude/upgrade.sh --backup         # back up what it overwrites, without asking
+/path/to/klaude/upgrade.sh --no-backup      # skip the backup prompt, create no .bak files
+/path/to/klaude/upgrade.sh --copy           # refresh the command copies in the project
+/path/to/klaude/upgrade.sh --replace-legacy # replace an edited pre-2.0 contract without asking
+/path/to/klaude/upgrade.sh --insert         # add the block to a file of yours without asking
+```
+
+It re-stamps the klawde block in `CLAUDE.md` and/or `AGENTS.md`, overwrites `klawde-sql.md`, and removes the command files and schema copies a pre-2.0 install left in the project. It backs up what it overwrites when you say so, and always when it replaces a whole pre-2.0 contract. A pre-2.0 contract you added lines to is replaced only after you confirm, and your lines stay in the backup. It touches no record: `changes.db`, `BRIEFING.md` and `guidelines.md` are left as they are.
+
+Third, start a session and run the `klawde` command. If it says the log's schema is older, run the `upgrade_klawde` command once. The migration keeps every entry with its serial and date, types them all `done`, folds the old `refs` text into the description, drops the retired tables, and rewrites the brief with your approval on each field. It backs the database up first and says where.
+
+Edit `CLAUDE.md` and `AGENTS.md` outside the klawde markers. Anything between them is overwritten on every upgrade; rules of your own belong below the block or in `guidelines.md`.
+
+## It's working if
+
+- `BRIEFING.md` is still four lines after weeks. A field changed only when you said so, and the reply showed the new line.
+- `Session closed.` is followed by `changes.db: none` more often than not.
+- `Tasks: N open` matches the work you approved and have not finished; there is no row you do not recognize.
+- The last five log lines read as things you remember happening; none describes a doubt, an idea or a plan.
+- The `klawde` command prints four lines and stops; the session starts with your instruction.
+- After `survey`, `git status` shows nothing new; the only new file is the report in your temp directory.
+- An `interrogate` session ended with you deciding; a question you could not answer became a lookup or stayed open, not a line in a record.
+- `sqlite3 -readonly changes.db "SELECT count(*) FROM entries"` grows by a handful per session, not dozens.
 
 ## Requirements
 
-The `sqlite3` CLI, on your PATH. It is preinstalled on macOS and packaged on every mainstream Linux distribution. Nothing else.
+- The `sqlite3` CLI, on your PATH. It is preinstalled on macOS and packaged on every mainstream Linux distribution.
+- For `survey` reports, a browser with a network connection: the page loads two scripts from a CDN. Ask for an offline report and you get one with no scripts.

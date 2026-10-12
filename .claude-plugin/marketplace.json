@@ -1,0 +1,16 @@
+{
+  "name": "silverfell",
+  "description": "Silverfell's plugins: klawde, a session harness for Claude Code and Codex.",
+  "owner": {
+    "name": "Silverfell",
+    "url": "https://github.com/Silverfell/klaude"
+  },
+  "plugins": [
+    {
+      "name": "klawde",
+      "source": "./",
+      "description": "Session harness for Claude Code and Codex: a four-field brief, an immutable SQLite log, a table of approved tasks, and the commands that read and write them.",
+      "category": "productivity"
+    }
+  ]
+}
