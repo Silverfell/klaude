@@ -1,0 +1,3 @@
+# Commands are copied into the project, and klawde owns the copies
+
+The 2.0 plugin is gone: `setup.sh` and `upgrade.sh` copy each skill folder into `.claude/skills/` and/or `.agents/skills/`, so the commands and the contract block arrive from one script. `upgrade.sh` replaces the folders without asking, as it does `klawde-sql.md`, because a prompt would fire for every folder a release changed, edited or not; rules of the user's own go below the block or in `guidelines.md`. `--backup` saves a replaced folder in `skills.bak.<timestamp>` beside `skills/`, because a folder inside it would load as a second copy of the command. Every skill keeps its contract-version check, which stops the commands in a project that declined or lost the block.

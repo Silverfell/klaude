@@ -8,26 +8,26 @@ disable-model-invocation: true
 
 Persist state at session end or as a mid-session checkpoint. Sweep only: the conversation is the source, with no git reconstruction. The contract's The log, Tasks, The brief and Writing to the records sections define the shared rules; writes use the forms in `klawde-sql.md` at the project root.
 
-Paths in this file are relative to this skill's folder. Project files (BRIEFING.md, changes.db, klawde-sql.md) are at the project root, where commands run, so a file reached from this folder is passed to a command by its full path.
+Commands run at the project root, where the project files are (BRIEFING.md, changes.db, klawde-sql.md). `<skill>` is the full path of the folder holding this file; replace it in every command.
 
 ## Steps
 
 1. Check the contract version:
 
 ```sh
-grep -lq '^<!-- klawde:begin v2 ' CLAUDE.md AGENTS.md 2>/dev/null
+cat CLAUDE.md AGENTS.md 2>/dev/null | grep -q '^<!-- klawde:begin v2 '
 ```
 
-   If it matches, continue. Otherwise stop: when the same command with `v[3-9]` in place of `v2` matches, say "The contract is newer than this harness; update the plugin."; else say "This project's klawde contract is missing or older than this harness (needs v2). Run upgrade.sh from the klawde checkout, then retry."
+   If it matches, continue. Otherwise stop: when the same command with `v[3-9]` in place of `v2` matches, say "The contract is newer than this harness; run upgrade.sh."; else say "This project's klawde contract is missing or older than this harness (needs v2). Run upgrade.sh from the klawde checkout, then retry."
 
 2. Run `ls BRIEFING.md changes.db 2>/dev/null`. If either record is missing, stop and say "Run the `klawde` command first; it creates the records." Read `BRIEFING.md` completely. Read the schema version of `changes.db` and the version this harness ships:
 
 ```sh
 sqlite3 -readonly changes.db "PRAGMA user_version;"
-grep -o 'user_version = [0-9]*' ../klawde/changes-schema.sql
+grep -o 'user_version = [0-9]*' <skill>/../klawde/changes-schema.sql
 ```
 
-   Equal: continue. Otherwise stop: at 0, "changes.db exists but holds no schema; remove it and run the `klawde` command."; below the shipped version, "changes.db is schema v<N>; run the `upgrade_klawde` command to migrate it."; above it, "changes.db is newer than this harness; update the plugin." Then read the last five entries:
+   Equal: continue. Otherwise stop: at 0, "changes.db exists but holds no schema; remove it and run the `klawde` command."; below the shipped version, "changes.db is schema v<N>; run the `upgrade_klawde` command to migrate it."; above it, "changes.db is newer than this harness; run upgrade.sh." Then read the last five entries:
 
 ```sh
 sqlite3 -readonly changes.db "SELECT line FROM log_lines ORDER BY serial DESC LIMIT 5;"

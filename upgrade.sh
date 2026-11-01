@@ -13,14 +13,13 @@ TARGET_DIR="$(pwd)"
 . "$SCRIPT_DIR/lib.sh"
 
 usage() {
-  echo "Usage: upgrade.sh [--claude|--codex|--both] [--backup|--no-backup] [--copy] [--replace-legacy] [--insert]"
-  echo "  --claude          Upgrade a Claude Code install (the block in CLAUDE.md)"
-  echo "  --codex           Upgrade a Codex install (the block in AGENTS.md)"
+  echo "Usage: upgrade.sh [--claude|--codex|--both] [--backup|--no-backup] [--replace-legacy] [--insert]"
+  echo "  --claude          Upgrade a Claude Code install (the block in CLAUDE.md, skills in .claude/skills/)"
+  echo "  --codex           Upgrade a Codex install (the block in AGENTS.md, skills in .agents/skills/)"
   echo "  --both            Upgrade both"
   echo "  --backup          Create .bak backups before overwriting (skip the prompt)"
   echo "  --no-backup       Do not create backups (skip the prompt); a pre-2.0 contract"
   echo "                    is backed up regardless"
-  echo "  --copy            Refresh the skill copies in .claude/skills/ and/or .agents/skills/"
   echo "  --replace-legacy  Replace a pre-2.0 klawde contract that has your changes in it,"
   echo "                    without asking (your changes stay in the backup)"
   echo "  --insert          Insert the block at the top of a CLAUDE.md/AGENTS.md that is"
@@ -30,7 +29,6 @@ usage() {
 
 TARGET=""
 BACKUP=""
-COPY="no"
 INSERT="no"
 REPLACE_LEGACY="no"
 set_target() {
@@ -47,7 +45,6 @@ for arg in "$@"; do
     --both)      set_target both ;;
     --backup)    BACKUP="yes" ;;
     --no-backup) BACKUP="no" ;;
-    --copy)      COPY="yes" ;;
     --insert)    INSERT="yes" ;;
     --replace-legacy) REPLACE_LEGACY="yes" ;;
     -h|--help)   usage; exit 0 ;;
@@ -145,17 +142,18 @@ for layout in "${LAYOUTS[@]}"; do
     fi
   done
 done
-if [ "$COPY" = "yes" ]; then
-  while IFS= read -r root; do
-    for s in "${KLAWDE_SKILLS[@]}"; do
-      if [ -L "$root/skills/$s" ]; then
-        bad_dest "$(rel "$root/skills/$s") is a symlink; remove it first."
-      else
-        check_dest "$root/skills/$s/SKILL.md"
-      fi
-    done
-  done <<< "$(copy_roots "$TARGET")"
-fi
+while IFS= read -r root; do
+  if [ "$BACKUP" = "yes" ] && [ -d "$root" ] && [ ! -w "$root" ]; then
+    bad_dest "cannot back up $(rel "$root")/skills: its directory is not writable."
+  fi
+  for s in "${KLAWDE_SKILLS[@]}"; do
+    if [ -L "$root/skills/$s" ]; then
+      bad_dest "$(rel "$root/skills/$s") is a symlink; remove it first."
+    else
+      check_dest "$root/skills/$s/SKILL.md"
+    fi
+  done
+done <<< "$(copy_roots "$TARGET")"
 gate_preflight
 
 # Every question is asked before the first write.
@@ -194,32 +192,13 @@ WRITES_STARTED=1
 apply_contracts
 for f in "${KLAWDE_ROOT_FILES[@]}"; do refresh_root_file "$f"; done
 for layout in "${LAYOUTS[@]}"; do remove_stale "$layout"; done
-STALE_COPIES=""
-while IFS= read -r root; do
-  if [ "$COPY" = "yes" ]; then
-    copy_skills "$root"
-  elif [ -f "$root/skills/klawde/SKILL.md" ] && [ -f "$root/skills/klawde/agents/openai.yaml" ]; then
-    STALE_COPIES="$STALE_COPIES $(rel "$root")/skills/"
-  fi
-done <<< "$(copy_roots "$TARGET")"
+while IFS= read -r root; do copy_skills "$root"; done <<< "$(copy_roots "$TARGET")"
 
 trap - EXIT
 echo ""
 echo "Done. Upgrade complete at $TARGET_DIR (target: $TARGET, source version: $(source_version))"
 echo ""
-if [ "$COPY" = "yes" ]; then
-  echo "Commands come from the skill copies refreshed above. Pick one: the plugin or these copies; with both, every command appears twice."
-else
-  echo "Commands now come from the klawde plugin. If /klawde (Claude Code) or \$klawde:klawde (Codex) is not found, install it:"
-  print_plugin_install "$TARGET"
-  print_plugin_update "$TARGET"
-  if [ -n "$STALE_COPIES" ]; then
-    echo "Skill copies were found in:$STALE_COPIES and were not refreshed. Re-run with --copy to refresh them, or delete them if you use the plugin."
-  fi
-fi
-echo ""
-echo "The upgrade runs in three steps:"
-echo "  1. Install or update the plugin (or re-run with --copy)."
-echo "  2. Run upgrade.sh (this step, done)."
-echo "  3. Start a session (restart one that is open) and run /klawde in Claude Code, or \$klawde:klawde in Codex (\$klawde with --copy). It sends you to /upgrade_klawde (\$klawde:upgrade_klawde) only if changes.db's schema is older than this version's."
+echo "The upgrade runs in two steps:"
+echo "  1. Run upgrade.sh (this step, done)."
+echo "  2. Start a session (restart one that is open) and run /klawde in Claude Code, or \$klawde in Codex. It sends you to /upgrade_klawde (\$upgrade_klawde) only if changes.db's schema is older than this version's."
 echo "guidelines.md is never written by an upgrade. If you do not have one and want it, copy template/guidelines.md from the klawde checkout."

@@ -15,10 +15,10 @@ Paths in this file are relative to this skill's folder.
 1. Check the contract version before anything else:
 
 ```sh
-grep -lq '^<!-- klawde:begin v2 ' CLAUDE.md AGENTS.md 2>/dev/null
+cat CLAUDE.md AGENTS.md 2>/dev/null | grep -q '^<!-- klawde:begin v2 '
 ```
 
-   No match: stop. "This project's klawde contract is missing or older than this harness (needs v2). Run upgrade.sh from the klawde checkout, then retry." If `grep -l 'klawde:begin v[3-9]'` over the same two files matches, stop. "The contract is newer than this harness; update the plugin." Done when the check passed or the protocol stopped.
+   No match: stop. "This project's klawde contract is missing or older than this harness (needs v2). Run upgrade.sh from the klawde checkout, then retry." If the same command with `v[3-9]` in place of `v2` matches, stop. "The contract is newer than this harness; run upgrade.sh." Done when the check passed or the protocol stopped.
 
 2. **Read the references.** Read `survey-report.md` in full: its vocabulary and heuristics drive the exploration, the rest drives the report. Read `survey-design.md` only when step 8 reaches it. Read `BRIEFING.md` completely, and `guidelines.md` if it exists. A missing record does not block a read-only survey: say so in one line and use file and directory names where `Areas` would supply names. Done when the vocabulary, the `Areas` line and the `Key decisions` line are in context.
 

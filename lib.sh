@@ -3,17 +3,19 @@
 # and setting TARGET_DIR. The scripts in scripts/ source it too, for the arrays
 # and the contract helpers.
 
-# What the scripts install. Skills ship in the plugin; --copy copies them.
+# What the scripts install.
 # shellcheck disable=SC2034
-KLAWDE_SKILLS=(klawde close upgrade_klawde interrogate survey)
+KLAWDE_SKILLS=(klawde close upgrade_klawde interrogate survey kleanup)
 # shellcheck disable=SC2034
 KLAWDE_ROOT_FILES=(klawde-sql.md)
 
 # Files a pre-2.0 install wrote that 2.0 no longer ships; upgrade.sh removes them.
+# A pre-2.0 .agents/skills/<name>/ of a current command is not listed: copy_skills
+# replaces that folder, and honors --backup when it does.
 # shellcheck disable=SC2034
 LEGACY_CLAUDE=(.claude/commands/klawde.md .claude/commands/close.md .claude/commands/upgrade_klawde.md .claude/commands/klawdeupgrade.md .claude/changes-schema.sql .claude/check-log.sh .claude/check-briefing.sh)
 # shellcheck disable=SC2034
-LEGACY_CODEX=(.agents/skills/klawde/SKILL.md .agents/skills/close/SKILL.md .agents/skills/upgrade_klawde/SKILL.md .agents/skills/klawdeupgrade/SKILL.md .agents/changes-schema.sql .agents/check-log.sh .agents/check-briefing.sh)
+LEGACY_CODEX=(.agents/skills/klawdeupgrade/SKILL.md .agents/changes-schema.sql .agents/check-log.sh .agents/check-briefing.sh)
 
 # sha256 of every contract klawde shipped before 2.0: template/CLAUDE.md at each
 # commit that touched it, raw (CLAUDE.md) and through that commit's own
@@ -64,9 +66,6 @@ KNOWN_CONTRACT_SHA256=(
 # with user changes (legacy-edited), not a foreign file.
 LEGACY_HEADINGS_RE='^## (Records|Project Records|Precedence|Honesty|The log|Tasks|The brief|Writing SQL safely|Deviations|Rules|Decision Rules|Completion & Verification|Documentation Updates|Output Format|Slash Commands|Skills)$'
 
-PLUGIN_MARKETPLACE_REPO="Silverfell/klaude"
-PLUGIN_ID="klawde@silverfell"
-
 # The harness drives changes.db entirely through the sqlite3 CLI.
 require_sqlite() {
   if ! command -v sqlite3 >/dev/null 2>&1; then
@@ -105,17 +104,15 @@ sha256_file() {
   fi
 }
 
-plugin_version() {
-  sed -nE 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$SCRIPT_DIR/.claude-plugin/plugin.json" | head -1
-}
-plugin_major() { plugin_version | cut -d. -f1; }
+klawde_version() { tr -d '[:space:]' < "$SCRIPT_DIR/VERSION"; }
+klawde_major() { klawde_version | cut -d. -f1; }
 source_version() {
-  printf '%s (git %s)' "$(plugin_version)" "$(git -C "$SCRIPT_DIR" log -1 --format=%h 2>/dev/null || echo unknown)"
+  printf '%s (git %s)' "$(klawde_version)" "$(git -C "$SCRIPT_DIR" log -1 --format=%h 2>/dev/null || echo unknown)"
 }
 
 # The block a project file carries: the markers around template/contract.md, verbatim.
 contract_block() {
-  printf '<!-- klawde:begin v%s -->\n' "$(plugin_major)"
+  printf '<!-- klawde:begin v%s -->\n' "$(klawde_major)"
   cat "$SCRIPT_DIR/template/contract.md"
   printf '<!-- klawde:end -->\n'
 }
@@ -235,31 +232,47 @@ write_block() { # <path> [force]  (force: back up regardless of BACKUP)
   esac
 }
 
-# --copy mode: each skill folder copied whole, replacing an earlier copy.
+# Each skill folder copied whole, replacing an earlier copy; a current one is
+# left alone. BACKUP=yes first saves a replaced folder to <root>/skills.bak.<timestamp>/,
+# beside skills/ because a harness loads whatever sits inside it as a command.
 copy_skills() { # <dest root: $TARGET_DIR/.claude or $TARGET_DIR/.agents>
-  local root="$1" s
+  local root="$1" s backup="" n=0
   mkdir -p "$root/skills"
   for s in "${KLAWDE_SKILLS[@]}"; do
+    if dir_same "$SCRIPT_DIR/skills/$s" "$root/skills/$s"; then
+      echo "The $s skill is already current."
+      continue
+    fi
+    if [ "${BACKUP:-}" = "yes" ] && [ -d "$root/skills/$s" ]; then
+      if [ -z "$backup" ]; then
+        backup="$root/skills.bak.$(date +%Y%m%d-%H%M%S)"
+        while [ -e "$backup" ]; do n=$((n + 1)); backup="$root/skills.bak.$(date +%Y%m%d-%H%M%S).$n"; done
+        mkdir "$backup"
+      fi
+      cp -R "$root/skills/$s" "$backup/$s"
+      echo "Backed up $(rel "$root")/skills/$s to $(rel "$backup")/$s."
+    fi
     rm -rf "${root:?}/skills/$s"
     cp -R "$SCRIPT_DIR/skills/$s" "$root/skills/$s"
+    find "$root/skills/$s" -name .DS_Store -delete
     echo "Copied the $s skill to $(rel "$root")/skills/$s/."
   done
 }
 
-# True when two directories hold the same files with the same bytes.
+# True when two directories hold the same files with the same bytes. A .DS_Store
+# in a checkout does not count; copy_skills never ships one.
 dir_same() {
   local la lb f
   [ -d "$1" ] && [ -d "$2" ] || return 1
-  la="$(cd "$1" && find . -type f | LC_ALL=C sort)"
-  lb="$(cd "$2" && find . -type f | LC_ALL=C sort)"
+  la="$(cd "$1" && find . -type f ! -name .DS_Store | LC_ALL=C sort)"
+  lb="$(cd "$2" && find . -type f ! -name .DS_Store | LC_ALL=C sort)"
   [ "$la" = "$lb" ] || return 1
   while IFS= read -r f; do
     cmp -s "$1/$f" "$2/$f" || return 1
   done <<< "$la"
 }
 
-# Remove what a pre-2.0 install left. A .agents/skills/<name>/SKILL.md that has
-# agents/openai.yaml beside it is a 2.0 skill copy, not a leftover, and stays.
+# Remove what a pre-2.0 install left.
 remove_stale() { # <claude|codex>
   local rel_path f
   local -a list
@@ -267,9 +280,6 @@ remove_stale() { # <claude|codex>
   for rel_path in "${list[@]}"; do
     f="$TARGET_DIR/$rel_path"
     [ -f "$f" ] || continue
-    case "$rel_path" in
-      .agents/skills/*/SKILL.md) if [ -f "$(dirname "$f")/agents/openai.yaml" ]; then continue; fi ;;
-    esac
     maybe_backup "$f"
     rm -f "$f"
     echo "Removed $rel_path (a pre-2.0 klawde file; no longer shipped)."
@@ -420,25 +430,6 @@ apply_contracts() {
     done
     write_block "$TARGET_DIR/$name" "$force"
   done
-}
-
-# The plugin install and update commands for a target. README quotes these lines.
-print_plugin_install() { # <claude|codex|both>
-  if [ "$1" != "codex" ]; then
-    echo "  Claude Code:"
-    echo "    claude plugin marketplace add $PLUGIN_MARKETPLACE_REPO"
-    echo "    claude plugin install $PLUGIN_ID"
-  fi
-  if [ "$1" != "claude" ]; then
-    echo "  Codex:"
-    echo "    codex plugin marketplace add $PLUGIN_MARKETPLACE_REPO"
-    echo "    codex plugin add $PLUGIN_ID"
-  fi
-}
-print_plugin_update() { # <claude|codex|both>
-  echo "Plugin updates are manual:"
-  if [ "$1" != "codex" ]; then echo "    claude plugin update $PLUGIN_ID"; fi
-  if [ "$1" != "claude" ]; then echo "    codex plugin marketplace upgrade silverfell"; fi
 }
 
 # The skill-copy roots for a target.

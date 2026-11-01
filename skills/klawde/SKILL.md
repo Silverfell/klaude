@@ -8,17 +8,17 @@ disable-model-invocation: true
 
 Run at session start. Complete this protocol before any other task, then stop. The contract's Records, The log, Tasks, The brief and Writing to the records sections define the shared rules.
 
-Paths in this file are relative to this skill's folder. Project files (BRIEFING.md, changes.db, guidelines.md, klawde-sql.md) are at the project root, where commands run, so a file from this folder is passed to a command by its full path.
+Commands run at the project root, where the project files are (BRIEFING.md, changes.db, guidelines.md, klawde-sql.md). `<skill>` is the full path of the folder holding this file; replace it in every command.
 
 ## Steps
 
 1. Check the contract version:
 
 ```sh
-grep -lq '^<!-- klawde:begin v2 ' CLAUDE.md AGENTS.md 2>/dev/null
+cat CLAUDE.md AGENTS.md 2>/dev/null | grep -q '^<!-- klawde:begin v2 '
 ```
 
-   If it matches, continue. Otherwise stop: when the same command with `v[3-9]` in place of `v2` matches, say "The contract is newer than this harness; update the plugin."; else say "This project's klawde contract is missing or older than this harness (needs v2). Run upgrade.sh from the klawde checkout, then retry."
+   If it matches, continue. Otherwise stop: when the same command with `v[3-9]` in place of `v2` matches, say "The contract is newer than this harness; run upgrade.sh."; else say "This project's klawde contract is missing or older than this harness (needs v2). Run upgrade.sh from the klawde checkout, then retry."
 
 2. Run `ls BRIEFING.md changes.db 2>/dev/null` and note which exist. Run `command -v sqlite3`; if it is missing, stop and request installation of the SQLite CLI. Run `git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git status --porcelain`, noting a non-repository; dirty state is reported and entry continues.
 
@@ -33,10 +33,10 @@ grep -lq '^<!-- klawde:begin v2 ' CLAUDE.md AGENTS.md 2>/dev/null
 - Areas:
 ```
 
-4. If `changes.db` is missing, first confirm `changes-schema.sql` exists; if it is absent, stop and say the klawde install is incomplete: update or reinstall the plugin. Then create the database:
+4. If `changes.db` is missing, first confirm `<skill>/changes-schema.sql` exists; if it is absent, stop and say the klawde install is incomplete: run upgrade.sh. Then create the database:
 
 ```sh
-sqlite3 -bail changes.db < changes-schema.sql
+sqlite3 -bail changes.db < <skill>/changes-schema.sql
 ```
 
    Commit it like any other project file; never add it to `.gitignore`.
@@ -45,13 +45,13 @@ sqlite3 -bail changes.db < changes-schema.sql
 
 ```sh
 sqlite3 -readonly changes.db "PRAGMA user_version;"
-grep -o 'user_version = [0-9]*' changes-schema.sql
+grep -o 'user_version = [0-9]*' <skill>/changes-schema.sql
 ```
 
    - Equal: continue.
    - 0: the database was never initialized. Stop. "changes.db exists but holds no schema; remove it and run the `klawde` command again."
    - Below the shipped version: stop. "changes.db is schema v<N>; run the `upgrade_klawde` command to migrate it."
-   - Above the shipped version: stop. "changes.db is newer than this harness; update the plugin."
+   - Above the shipped version: stop. "changes.db is newer than this harness; run upgrade.sh."
 
 6. Read `BRIEFING.md` completely.
 

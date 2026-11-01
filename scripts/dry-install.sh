@@ -12,7 +12,7 @@ TARGET_DIR="$REPO"
 # shellcheck source=../lib.sh
 . "$REPO/lib.sh"
 RUN_BASH="${KLAWDE_BASH:-bash}"
-V="$(plugin_major)"
+V="$(klawde_major)"
 LEGACY_COMMIT=04db39b
 
 # Every throwaway directory is a fresh mktemp -d under one root, removed on exit.
@@ -88,34 +88,32 @@ idempotent() { # <project> <args...>
   same_tree "$snap" "$d" || CASE_ERR="$CASE_ERR; files differ between two upgrade.sh runs"
 }
 
-expected_files() { # <claude|codex|both> <copy:yes|no>
+expected_files() { # <claude|codex|both>
   {
     echo ./guidelines.md
     echo ./klawde-sql.md
     if [ "$1" != "codex" ]; then echo ./CLAUDE.md; fi
     if [ "$1" != "claude" ]; then echo ./AGENTS.md; fi
-    if [ "$2" = "yes" ]; then
-      local root s
-      for root in .claude .agents; do
-        if [ "$root" = ".claude" ] && [ "$1" = "codex" ]; then continue; fi
-        if [ "$root" = ".agents" ] && [ "$1" = "claude" ]; then continue; fi
-        for s in "${KLAWDE_SKILLS[@]}"; do
-          (cd "$REPO/skills" && find "$s" -type f) | sed "s#^#./$root/skills/#"
-        done
+    local root s
+    for root in .claude .agents; do
+      if [ "$root" = ".claude" ] && [ "$1" = "codex" ]; then continue; fi
+      if [ "$root" = ".agents" ] && [ "$1" = "claude" ]; then continue; fi
+      for s in "${KLAWDE_SKILLS[@]}"; do
+        (cd "$REPO/skills" && find "$s" -type f ! -name .DS_Store) | sed "s#^#./$root/skills/#"
       done
-    fi
+    done
   } | LC_ALL=C sort
 }
 
-# 1. The four install modes: file set, block, idempotent upgrade.
-mode_case() { # <label> <target> <copy> <setup args...>
-  local label="$1" target="$2" copy="$3" d name s root; shift 3
+# 1. The three install modes: file set, block, skill copies, idempotent upgrade.
+mode_case() { # <label> <target> <setup args...>
+  local label="$1" target="$2" d name s root; shift 2
   d="$(newproj)"
   run "$d" setup.sh "$@"
   echo "--- setup.sh $* : find . -type f | sort (.git excluded)"
   files_of "$d" | sed 's/^/  /'
   expect "setup.sh exited $RC: $(printf '%s' "$OUT" | tail -1)" rc_is 0
-  expect "file set differs from expected" [ "$(files_of "$d")" = "$(expected_files "$target" "$copy")" ]
+  expect "file set differs from expected" [ "$(files_of "$d")" = "$(expected_files "$target")" ]
   for name in CLAUDE.md AGENTS.md; do
     if [ -e "$d/$name" ]; then
       expect "$name is not exactly the block" is_block "$d/$name"
@@ -124,29 +122,20 @@ mode_case() { # <label> <target> <copy> <setup args...>
   done
   expect "guidelines.md differs from template" same_file "$REPO/template/guidelines.md" "$d/guidelines.md"
   expect "klawde-sql.md differs from template" same_file "$REPO/template/klawde-sql.md" "$d/klawde-sql.md"
-  if [ "$copy" = "yes" ]; then
-    expect "setup output lacks the pick-one line" has "Pick one: the plugin or these copies"
-  else
-    expect "setup output lacks the plugin install line" has "plugin marketplace add Silverfell/klaude"
-  fi
-  if [ "$copy" = "yes" ]; then
-    for root in .claude .agents; do
-      [ -d "$d/$root/skills" ] || continue
-      for s in "${KLAWDE_SKILLS[@]}"; do
-        expect "$root/skills/$s differs from skills/$s" dir_same "$REPO/skills/$s" "$d/$root/skills/$s"
-      done
+  expect "setup output lacks the skills line" has "The klawde skills are in the project:"
+  for root in .claude .agents; do
+    [ -d "$d/$root/skills" ] || continue
+    for s in "${KLAWDE_SKILLS[@]}"; do
+      expect "$root/skills/$s differs from skills/$s" dir_same "$REPO/skills/$s" "$d/$root/skills/$s"
     done
-  fi
-  local up=("--$target" --no-backup)
-  if [ "$copy" = "yes" ]; then up+=(--copy); fi
-  idempotent "$d" "${up[@]}"
-  expect "file set changed after upgrade.sh" [ "$(files_of "$d")" = "$(expected_files "$target" "$copy")" ]
-  report "$label (setup.sh $*; upgrade.sh ${up[*]} twice, byte-identical)"
+  done
+  idempotent "$d" "--$target" --no-backup
+  expect "file set changed after upgrade.sh" [ "$(files_of "$d")" = "$(expected_files "$target")" ]
+  report "$label (setup.sh $*; upgrade.sh --$target --no-backup twice, byte-identical)"
 }
-mode_case "mode claude" claude no --claude
-mode_case "mode codex" codex no --codex
-mode_case "mode both" both no --both
-mode_case "mode copy both" both yes --copy --both
+mode_case "mode claude" claude --claude
+mode_case "mode codex" codex --codex
+mode_case "mode both" both --both
 echo ""
 
 legacy_claude_files() { # <project>
@@ -181,15 +170,18 @@ expect "no v1-replaced note" has "was klawde's v1 contract; replaced whole"
 expect "a prompt was shown" lacks "[y/N]"
 expect "klawde-sql.md not written" same_file "$REPO/template/klawde-sql.md" "$d/klawde-sql.md"
 expect "guidelines.md was written" absent "$d/guidelines.md"
-report "legacy CLAUDE.md (upgrade.sh --claude --backup: replaced without a prompt, stale files gone, backup kept)"
+expect "skills not copied" dir_same "$REPO/skills/klawde" "$d/.claude/skills/klawde"
+expect "a skills backup with nothing to save" [ "$(count_glob "$d/.claude" 'skills.bak.*')" = 0 ]
+report "legacy CLAUDE.md (upgrade.sh --claude --backup: replaced without a prompt, stale files gone, skills copied, backup kept)"
 
 # 3. Legacy Codex: AGENTS.md as that commit's rewrite_codex produced it; the
-# backup is forced even under --no-backup, and the emptied skill folders go.
+# backup is forced even under --no-backup, the pre-2.0 skill folders become full
+# copies, and the retired one goes.
 d="$(newproj)"
 fn="$(git -C "$REPO" show "$LEGACY_COMMIT:lib.sh" | awk '/^rewrite_codex\(\) *\{/ { f = 1 } f { print } f && /^}/ { exit }')"
 git -C "$REPO" show "$LEGACY_COMMIT:template/CLAUDE.md" > "$WORK/raw"
 ( eval "$fn"; rewrite_codex "$WORK/raw" ) > "$d/AGENTS.md"
-for s in klawde close upgrade_klawde; do
+for s in klawde close upgrade_klawde klawdeupgrade; do
   mkdir -p "$d/.agents/skills/$s"
   printf -- '---\nname: %s\n---\n' "$s" > "$d/.agents/skills/$s/SKILL.md"
 done
@@ -198,9 +190,12 @@ run "$d" upgrade.sh --codex --no-backup
 expect "upgrade.sh exited $RC: $(printf '%s' "$OUT" | tail -1)" rc_is 0
 expect "AGENTS.md is not exactly the block" is_block "$d/AGENTS.md"
 expect "pre-2.0 files remain" no_legacy "$d" codex
-expect "skill folders remain" absent "$d/.agents/skills/klawde"
+expect "retired skill folder remains" absent "$d/.agents/skills/klawdeupgrade"
+for s in klawde close upgrade_klawde; do
+  expect ".agents/skills/$s is not a full copy" dir_same "$REPO/skills/$s" "$d/.agents/skills/$s"
+done
 expect "no forced AGENTS.md backup" [ "$(count_glob "$d" 'AGENTS.md.bak.*')" = 1 ]
-report "legacy AGENTS.md (upgrade.sh --codex --no-backup: recognized by hash, forced backup, .agents/skills/<name> removed)"
+report "legacy AGENTS.md (upgrade.sh --codex --no-backup: recognized by hash, forced backup, .agents/skills/<name> replaced by full copies)"
 
 # 4. Legacy, edited: a closed stdin stops before any write; --replace-legacy replaces.
 d="$(newproj)"
@@ -281,7 +276,7 @@ expect "CLAUDE.md is no longer a symlink" [ -L "$d/CLAUDE.md" ]
 expect "AGENTS.md is not a regular file" regular "$d/AGENTS.md"
 expect "AGENTS.md is not exactly the block" is_block "$d/AGENTS.md"
 expect "marker count through the link is not 1" one_marker "$d/CLAUDE.md"
-expect "file set differs" [ "$(files_of "$d")" = "$(printf './AGENTS.md\n./CLAUDE.md\n./guidelines.md\n./klawde-sql.md')" ]
+expect "file set differs" [ "$(files_of "$d")" = "$(expected_files both)" ]
 idempotent "$d" --both --no-backup
 expect "AGENTS.md is not exactly the block after upgrade" is_block "$d/AGENTS.md"
 report "symlink CLAUDE.md -> AGENTS.md (setup.sh --both: one target file, one block)"
@@ -307,6 +302,41 @@ expect "no marker report" has "line 1: <!-- klawde:begin v$V -->"
 expect "CLAUDE.md changed" same_file "$WORK/broken-orig" "$d/CLAUDE.md"
 expect "files were written" [ "$(files_of "$d")" = "./CLAUDE.md" ]
 report "marked-broken CLAUDE.md (upgrade.sh: refused, nothing changed)"
+
+# 10. An edited skill copy: upgrade.sh replaces it without a prompt. --backup
+# saves it beside skills/, where no harness loads it; --no-backup saves nothing.
+d="$(newproj)"
+run "$d" setup.sh --claude
+echo "One line the user added." >> "$d/.claude/skills/close/SKILL.md"
+cp "$d/.claude/skills/close/SKILL.md" "$WORK/edited-skill"
+run "$d" upgrade.sh --claude --backup
+expect "upgrade.sh --backup exited $RC: $(printf '%s' "$OUT" | tail -1)" rc_is 0
+expect "a prompt was shown" lacks "[y/N]"
+expect "close was not replaced" dir_same "$REPO/skills/close" "$d/.claude/skills/close"
+expect "no single skills backup" [ "$(count_glob "$d/.claude" 'skills.bak.*')" = 1 ]
+expect "a backup landed inside skills/" [ "$(count_glob "$d/.claude/skills" '*.bak*')" = 0 ]
+for b in "$d"/.claude/skills.bak.*; do
+  expect "backup differs from the edited file" same_file "$WORK/edited-skill" "$b/close/SKILL.md"
+  expect "a current skill was backed up" absent "$b/klawde"
+done
+idempotent "$d" --claude --backup
+echo "One line the user added." >> "$d/.claude/skills/close/SKILL.md"
+run "$d" upgrade.sh --claude --no-backup
+expect "upgrade.sh --no-backup exited $RC: $(printf '%s' "$OUT" | tail -1)" rc_is 0
+expect "close was not replaced under --no-backup" dir_same "$REPO/skills/close" "$d/.claude/skills/close"
+expect "--no-backup added a backup" [ "$(count_glob "$d/.claude" 'skills.bak.*')" = 1 ]
+report "edited skill copy (upgrade.sh: replaced without a prompt; --backup keeps it beside skills/, --no-backup does not)"
+
+# 11. setup.sh over a differing copy: a closed stdin stops before any write.
+d="$(newproj)"
+run "$d" setup.sh --claude
+echo "One line the user added." >> "$d/.claude/skills/close/SKILL.md"
+snap="$(tmpdir)"; snapshot "$d" "$snap"
+run "$d" setup.sh --claude
+expect "exit code $RC, expected 1" rc_is 1
+expect "not asked about the copy" has "already holds different copies of: close"
+expect "files changed after the refused run" same_tree "$snap" "$d"
+report "edited skill copy under setup.sh (stdin closed: exit 1, nothing changed)"
 
 echo ""
 if [ "$FAILED" -eq 0 ]; then echo "dry-install.sh: all cases passed ($("$RUN_BASH" -c 'echo "bash $BASH_VERSION"'))."; else echo "dry-install.sh: FAILED."; fi

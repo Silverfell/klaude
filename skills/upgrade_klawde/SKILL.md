@@ -10,22 +10,22 @@ Run once, after `upgrade.sh` has copied the new files. This command migrates rec
 
 Every question about a row is answered before that row is destroyed, and the conversion is a single transaction: it either completes or leaves the log exactly as it was, ready for another run.
 
-Paths in this file are relative to this skill's folder; the schema file is `../klawde/changes-schema.sql`. Project files are at the project root, where commands run, so the schema file is passed to a command by its full path.
+Commands run at the project root, where the project files are. `<skill>` is the full path of the folder holding this file; replace it in every command. The schema file is `<skill>/../klawde/changes-schema.sql`.
 
 ## Steps
 
 1. Check the contract version:
 
 ```sh
-grep -lq '^<!-- klawde:begin v2 ' CLAUDE.md AGENTS.md 2>/dev/null
+cat CLAUDE.md AGENTS.md 2>/dev/null | grep -q '^<!-- klawde:begin v2 '
 ```
 
-   If it matches, continue. Otherwise stop: when the same command with `v[3-9]` in place of `v2` matches, say "The contract is newer than this harness; update the plugin."; else say "This project's klawde contract is missing or older than this harness (needs v2). Run upgrade.sh from the klawde checkout, then retry."
+   If it matches, continue. Otherwise stop: when the same command with `v[3-9]` in place of `v2` matches, say "The contract is newer than this harness; run upgrade.sh."; else say "This project's klawde contract is missing or older than this harness (needs v2). Run upgrade.sh from the klawde checkout, then retry."
 
 2. Run `ls BRIEFING.md changes.db 2>/dev/null`. Read the shipped version, and the log's version only if `changes.db` exists:
 
 ```sh
-grep -o 'user_version = [0-9]*' ../klawde/changes-schema.sql
+grep -o 'user_version = [0-9]*' <skill>/../klawde/changes-schema.sql
 sqlite3 -readonly changes.db "PRAGMA user_version;"
 ```
 
@@ -35,12 +35,12 @@ sqlite3 -readonly changes.db "PRAGMA user_version;"
    - `changes.db` absent, `BRIEFING.md` present → create the log first, so the brief's work has somewhere to go, then skip to step 6:
 
 ```sh
-sqlite3 -bail changes.db < ../klawde/changes-schema.sql
+sqlite3 -bail changes.db < <skill>/../klawde/changes-schema.sql
 ```
 
    - `changes.db` present, its version compared with the shipped one:
      - 0 → it holds no schema. Stop: "remove changes.db and run the `klawde` command."
-     - above → stop: the project is newer than this harness; update the plugin.
+     - above → stop: the project is newer than this harness; run upgrade.sh.
      - equal → the log is already migrated. Skip to step 6.
      - below → continue with steps 3 to 5.
 

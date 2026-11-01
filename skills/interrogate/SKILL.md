@@ -14,10 +14,10 @@ Interview the user until the subject has no unstated assumption left. Facts are 
 1. Check the contract version before anything else:
 
 ```sh
-grep -lq '^<!-- klawde:begin v2 ' CLAUDE.md AGENTS.md 2>/dev/null
+cat CLAUDE.md AGENTS.md 2>/dev/null | grep -q '^<!-- klawde:begin v2 '
 ```
 
-   No match: stop. "This project's klawde contract is missing or older than this harness (needs v2). Run upgrade.sh from the klawde checkout, then retry." If `grep -l 'klawde:begin v[3-9]'` over the same two files matches, stop. "The contract is newer than this harness; update the plugin." Done when the check passed or the protocol stopped.
+   No match: stop. "This project's klawde contract is missing or older than this harness (needs v2). Run upgrade.sh from the klawde checkout, then retry." If the same command with `v[3-9]` in place of `v2` matches, stop. "The contract is newer than this harness; run upgrade.sh." Done when the check passed or the protocol stopped.
 
 2. **Subject.** The subject is the text given with the command, else the plan, decision or idea under discussion. When there is neither, ask "What should I interrogate?" and wait. Done when the subject is stated back in one sentence at the top of round 1.
 
