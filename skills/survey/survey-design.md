@@ -2,7 +2,7 @@
 
 Used from step 8 of the survey when the shape of the deepened interface is the open question and the user has said yes. The first design is rarely the best, so several are produced in parallel and compared. Nothing here is written into the project.
 
-Paths in this file are relative to this skill's folder.
+`survey-report.md` is relative to this skill's folder; every other path is relative to the project root.
 
 ## Steps
 

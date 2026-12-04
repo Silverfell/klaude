@@ -18,7 +18,7 @@ Commands run at the project root, where the project files are (BRIEFING.md, chan
 bash <skill>/protocol.sh start
 ```
 
-   Exit 1: print its message and stop. Otherwise it has checked the contract and the log's schema version, created any missing record, and printed the brief's state, the open task count, the git state, the last five entries and the open tasks. A `changes.db` it created is committed like any other project file, never added to `.gitignore`.
+   A non-zero exit: print its message and stop. Otherwise it has checked the contract and the log's schema version, created any missing record, and printed the brief's state, the open task count, the git state, the last five entries and the open tasks. A `changes.db` it created is committed like any other project file, never added to `.gitignore`.
 
 2. Read `BRIEFING.md` completely. Read `guidelines.md` if it exists; if it does not, say nothing about it.
 

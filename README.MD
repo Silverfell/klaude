@@ -33,7 +33,7 @@ cd /path/to/your/project
 It writes into the project:
 
 - the klawde contract, as a block between `<!-- klawde:begin v<major> -->` and `<!-- klawde:end -->`, where `<major>` is the major version in this repo's `VERSION` file, into `CLAUDE.md` (Claude Code) and/or `AGENTS.md` (Codex). The block is identical in both files.
-- the five command folders, into `.claude/skills/` and/or `.agents/skills/`. The `klawde` folder also holds `protocol.sh`, the script that runs the commands' mechanical steps: checks, counts and file lists. The folders are klawde's, and `upgrade.sh` replaces them, so rules of your own belong below the block or in `guidelines.md`. When different copies are already there, setup asks before replacing them.
+- the five command folders, into `.claude/skills/` and/or `.agents/skills/`. The `klawde` folder also holds `protocol.sh`, the script that runs the commands' mechanical steps: checks, counts, file lists and opening the survey report. The folders are klawde's, and `upgrade.sh` replaces them, so rules of your own belong below the block or in `guidelines.md`. When different copies are already there, setup asks before replacing them.
 - `guidelines.md`. It is yours from then on; when one already exists and differs, setup asks before overwriting it.
 - `klawde-records.sh`, the script every write to the log and the tasks goes through.
 
@@ -92,7 +92,7 @@ A SQLite database in the project root, committed like any other project file, ho
 
 Not everything is logged; the code and its documentation carry most of it. A session reads the last five entries and stops. Older history is queried when a question calls for it, never skimmed for background, and nothing is ever pruned.
 
-`tasks` is approved, unfinished work: `id`, `date`, `task`, one line each, no priority and no ordering. A row appears when you approve work and is deleted when that work is done or abandoned; a completed one becomes a `done` entry, written in the same transaction that deletes the row, and that is the only way a `done` entry is written. The agent may edit a row's text as it learns more, and says so. A defect it finds is reported in conversation and becomes a row only if you want it fixed.
+`tasks` is approved, unfinished work: `id`, `date`, `task`, one line each, no priority and no ordering. A row appears when you approve work and is deleted when that work is done or abandoned; a completed one becomes a `done` entry that starts with the task's id (`#<id>: `), written in the same transaction that deletes the row, and that is the only way a `done` entry is written. The agent may edit a row's text as it learns more, and says so. A defect it finds is reported in conversation and becomes a row only if you want it fixed.
 
 Both tables render through a view, so a read is one command:
 
@@ -106,7 +106,7 @@ How code is written in this project: deviation labels, the core code rules, scop
 
 ### `klawde-records.sh`
 
-The script the agent uses for every write to `changes.db`: it appends entries, adds and edits tasks, completes a task (writing its `done` entry and deleting the row in one transaction), and drops a task. The agent passes text on stdin and the script does the SQL quoting. It prints the identifier the database assigned, and when a write fails, or a task id does not exist, it writes nothing and exits 1. Reads stay plain `sqlite3 -readonly` queries. It belongs to the harness: `setup.sh` writes it, `upgrade.sh` overwrites it. Do not edit it. When it is missing, the agent writes nothing and says so; `upgrade.sh` restores it.
+The script the agent uses for every write to `changes.db`: it appends entries, adds and edits tasks, completes a task (writing its `done` entry, prefixed with the task's id, and deleting the row in one transaction), and drops a task. The agent passes text on stdin and the script does the SQL quoting. It prints the identifier the database assigned, and when a write fails, or a task id does not exist, it writes nothing and exits 1. Reads stay plain `sqlite3 -readonly` queries. It belongs to the harness: `setup.sh` writes it, `upgrade.sh` overwrites it. Do not edit it. When it is missing, the agent writes nothing and says so; `upgrade.sh` restores it.
 
 ## Upgrading
 

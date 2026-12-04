@@ -18,7 +18,7 @@ Commands run at the project root, where the project files are (BRIEFING.md, chan
 bash <skill>/../klawde/protocol.sh close-begin
 ```
 
-   Exit 1: print its message and stop. Otherwise it prints `last: <serial>`, the last five entries and the open tasks; keep the serial for step 4. Read `BRIEFING.md` completely.
+   A non-zero exit: print its message and stop. Otherwise it prints `last: <serial>`, the last five entries and the open tasks; keep the serial for step 4. Read `BRIEFING.md` completely.
 
 2. **Sweep.** Anything finished and verified this session and still absent from the log gets its entry now, under the contract's three types. An approved task completed this session that is still among the open tasks gets `task done <id>`. When nothing qualifies, write nothing. Done when every finished and verified piece of this session's work has an entry and no completed task is still open.
 

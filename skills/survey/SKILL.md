@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Find where a shallow module could become a deep one, report the candidates, and interview the user through the one they pick. The survey changes no code and writes nothing into the project: the report lives in the OS temp directory. Records change only on the user's word.
 
-Paths in this file are relative to this skill's folder. Commands run at the project root; `<skill>` is the full path of the folder holding this file; replace it in every command.
+`survey-report.md`, `survey-design.md` and `../interrogate/SKILL.md` are relative to this skill's folder; every other path is relative to the project root. Commands run at the project root; `<skill>` is the full path of the folder holding this file; replace it in every command.
 
 ## Steps
 
@@ -18,9 +18,9 @@ Paths in this file are relative to this skill's folder. Commands run at the proj
 bash <skill>/../klawde/protocol.sh gate
 ```
 
-   Exit 1: print its message and stop. Done when the gate passed or the protocol stopped.
+   A non-zero exit: print its message and stop. Otherwise it prints `records: present` or `records: missing <names>`. Done when the gate passed or the protocol stopped.
 
-2. **Read the references.** Read `survey-report.md` in full: its vocabulary and heuristics drive the exploration, the rest drives the report. Read `survey-design.md` only when step 8 reaches it. Read `BRIEFING.md` completely, and `guidelines.md` if it exists. A missing record does not block a read-only survey: say so in one line and use file and directory names where `Areas` would supply names. Done when the vocabulary, the `Areas` line and the `Key decisions` line are in context.
+2. **Read the references.** Read `survey-report.md` in full: its vocabulary and heuristics drive the exploration, the rest drives the report. Read `survey-design.md` only when step 8 reaches it. Read `BRIEFING.md` completely, and `guidelines.md` if it exists. When step 1 printed `records: missing`, the survey still runs, read-only: say so in one line and use file and directory names where `Areas` would supply names. Done when the vocabulary, the `Areas` line and the `Key decisions` line are in context.
 
 3. **Scope.** A direction from the user wins: a module, a subsystem, a pain point, an upcoming change. Otherwise find the hot spots:
 
@@ -51,13 +51,14 @@ Conflicts: <the Key decisions line it contradicts | none>
 bash <skill>/../klawde/protocol.sh survey-path
 ```
 
-   Write the report there as `survey-report.md` describes. Open it (`open <path>` on macOS, `xdg-open <path>` on Linux, `start <path>` on Windows) and print its absolute path. Propose no interfaces. Measure the counts from the file:
+   Write the report there as `survey-report.md` describes. Propose no interfaces. Measure the counts from the file, then open it:
 
 ```sh
 bash <skill>/../klawde/protocol.sh survey-count <path>
+bash <skill>/../klawde/protocol.sh survey-open <path>
 ```
 
-   Exit 1: the markup disagrees with itself; fix it as its message says and measure again. Done when the file exists, it is open or its path is printed, and the counts are measured.
+   A non-zero exit from `survey-count`: fix what its message names and measure again. Print the report's absolute path. Done when the counts are measured, the open was attempted and the path is printed.
 
 7. **Ask.** With zero candidates, go to step 9. Otherwise stop and ask which candidate to explore, by title. Wait. "None" goes to step 9. Done when the user has answered.
 

@@ -4,7 +4,7 @@ The survey is one self-contained HTML file in the OS temp directory, never insid
 
 ## Where it goes
 
-`<tmpdir>/survey-<project>-<timestamp>.html`, a fresh file on every run. `<tmpdir>` is `$TMPDIR`, else `/tmp`, or `%TEMP%` on Windows. Open it with `open`, `xdg-open` or `start`, and print the absolute path.
+`survey-<project>-<timestamp>.html` in the OS temp directory, a fresh file on every run, at the path the survey's report step gets from its script.
 
 ## Vocabulary
 

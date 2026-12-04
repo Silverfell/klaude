@@ -90,7 +90,7 @@ KLAWDE_TEXT
 - `log <decided|changed>`: appends an entry and prints `entries <serial>`.
 - `task add`: adds a task and prints `tasks #<id>`.
 - `task edit <id>`: replaces a task's text and prints its line.
-- `task done <id>`: writes the `done` entry and deletes the row in one transaction, and prints `entries <serial>`.
+- `task done <id>`: writes the `done` entry as `#<id>: <text>`, the prefix counting toward the 600 characters, and deletes the row in one transaction, and prints `entries <serial>`.
 - `task drop <id>`: deletes the row, takes no text, and prints `dropped tasks #<id>`.
 
 Report the identifier it printed. Exit 1 means nothing was written: say why, from its message. When the file is missing, say so and write nothing; `upgrade.sh` restores it.

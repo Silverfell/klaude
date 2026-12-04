@@ -39,7 +39,7 @@ A cut passage leaves the tree. It is never moved to another file.
 bash <skill>/../klawde/protocol.sh gate --records --clean-tree
 ```
 
-   Exit 1: print its message and stop. Read `BRIEFING.md` completely, and `guidelines.md` if it exists. Done when the gate passed and the `Areas` and `Key decisions` lines are in context.
+   A non-zero exit: print its message and stop. Read `BRIEFING.md` completely, and `guidelines.md` if it exists. Done when the gate passed and the `Areas` and `Key decisions` lines are in context.
 
 2. **Scope.** Paths given with the command win; for an area, pass its paths; otherwise the whole tree:
 
@@ -73,7 +73,7 @@ Keeps: <the sentence that remains | nothing>
 bash <skill>/../klawde/protocol.sh kleanup-verify
 ```
 
-   It restores every file that grew, is binary, is a harness file or had its klawde block changed, and prints `Restored`, `Records changed`, `Untracked`, `Diff` and `Deleted files`; every entry it names joins `Reported`. Then run the project's own lint, build and test commands. Done when the measurement is printed and the commands have run.
+   It unstages whatever is staged, then restores every file that grew, is binary, is a harness file or had its klawde block changed, and prints `Restored`, `Records changed`, `Untracked`, `Diff` and `Deleted files`; every entry it names joins `Reported`. Then run the project's own lint, build and test commands. Done when the measurement is printed and the commands have run.
 
 7. Output this format, then stop:
 

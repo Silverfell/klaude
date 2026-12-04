@@ -19,7 +19,7 @@ Commands run at the project root. `<skill>` is the full path of the folder holdi
 bash <skill>/../klawde/protocol.sh gate
 ```
 
-   Exit 1: print its message and stop. Done when the gate passed or the protocol stopped.
+   A non-zero exit: print its message and stop. Otherwise it prints `records: present` or `records: missing <names>`. Done when the gate passed or the protocol stopped.
 
 2. **Subject.** The subject is the text given with the command, else the plan, decision or idea under discussion. When there is neither, ask "What should I interrogate?" and wait. Done when the subject is stated back in one sentence at the top of round 1.
 
@@ -42,7 +42,7 @@ Recommended: <answer>
 
 7. **Done.** When the frontier is empty, list the settled decisions, one line each, and ask the user to confirm the shared understanding. Wait. Build nothing and write nothing until the user confirms. Done when the user has confirmed or said what to change; a change returns to step 4.
 
-8. **Record, on the user's word.** If `BRIEFING.md` or `changes.db` is missing, skip this step and say "No session docs found; run the `klawde` command to enable continuity." Otherwise propose each record write as the exact line with its home:
+8. **Record, on the user's word.** If step 1 printed `records: missing`, skip this step and say "No session docs found; run the `klawde` command to enable continuity." Otherwise propose each record write as the exact line with its home:
 
    - an architectural directive: a `Key decisions` line in `BRIEFING.md`;
    - approved work not yet done: a `tasks` row;

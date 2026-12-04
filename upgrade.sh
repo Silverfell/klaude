@@ -132,7 +132,7 @@ if [ "$TARGET" != "claude" ]; then LAYOUTS+=(codex); fi
 # upgrade removes the command that runs it, so it stops here. Reading the
 # version is the only database access upgrade.sh makes.
 if [ -f "$TARGET_DIR/changes.db" ]; then
-  have="$(sqlite3 -readonly "$TARGET_DIR/changes.db" 'PRAGMA user_version;' 2>/dev/null || true)"
+  have="$(sqlite3 -init /dev/null -readonly "$TARGET_DIR/changes.db" 'PRAGMA user_version;' < /dev/null 2>/dev/null || true)"
   want="$(shipped_schema_version)"
   case "$have" in
     ''|*[!0-9]*) ;;
