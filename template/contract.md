@@ -32,12 +32,12 @@ An explicit user instruction given this session outranks this block. This block 
 
 ## The log
 
-`entries` is append-only and immutable, enforced by the database's triggers, which stay as the schema file created them and are never worked around. The one exception is the `upgrade_klawde` command, which migrates an old log once.
+`entries` is append-only and immutable, enforced by the database's triggers, which stay as the schema file created them and are never worked around.
 
 An entry qualifies only as its type says:
 
 - `decided` — a choice the user made that the code, its comments and the documentation do not already show.
-- `done` — an approved task was completed and verified. A `done` entry names work that had a `tasks` row.
+- `done` — an approved task was completed and verified. It is written only by `task done`, which deletes the task's row in the same transaction.
 - `changed` — anything else that changed: direction, a patch, an edited value, added content. Work outside any task is `changed`, however small.
 
 An entry is one line of at most 600 characters, enforced by trigger, with serial and date assigned by the database. A pointer to a file, commit or document goes inside that line when it helps.
@@ -56,8 +56,8 @@ Exactly the last five entries are read at session start; older ones only by targ
 - A task is one line of at most 600 characters, the same bound as an entry.
 - Rows are written live, as work is approved.
 - Rows are mutable: edit a task's text as you learn more about the work, and state the edit in your reply, in one line.
-- On completion, write the `done` entry and delete the row together, in the one transaction the completion form gives, at that moment. Two separate writes can leave the work logged and the task still open, which the `close` command would log a second time. The `close` command is a sweep: it catches only what was missed.
-- On abandonment, delete the row; nothing records that it existed.
+- On completion, run `task done <id>` at that moment. The `close` command is a sweep: it catches only what was missed.
+- On abandonment, run `task drop <id>`; nothing records that it existed.
 
 ---
 
@@ -79,7 +79,23 @@ It holds what is true now, in the present tense; an empty field can be correct. 
 
 ## Writing to the records
 
-Before any `sqlite3` command, read `klawde-sql.md` at the project root. It holds the forms for writing to and reading from `changes.db`: use them as written, replacing every `<placeholder>`, and stop on a failed write. It carries the quoted heredoc, apostrophe doubling, the one-transaction completion form and the read-back of identifiers, so every identifier you report is one the database returned. A write with no form in that file or in the running command's own steps is not run. When the file is missing, say so and run no SQL; `upgrade.sh` restores it.
+Every write to `changes.db` goes through `klawde-records.sh` at the project root; there is no other write path. Text goes on stdin through a quoted heredoc whose delimiter does not appear as a line in the text:
+
+```sh
+bash klawde-records.sh log <decided|changed> <<'KLAWDE_TEXT'
+<text>
+KLAWDE_TEXT
+```
+
+- `log <decided|changed>`: appends an entry and prints `entries <serial>`.
+- `task add`: adds a task and prints `tasks #<id>`.
+- `task edit <id>`: replaces a task's text and prints its line.
+- `task done <id>`: writes the `done` entry and deletes the row in one transaction, and prints `entries <serial>`.
+- `task drop <id>`: deletes the row, takes no text, and prints `dropped tasks #<id>`.
+
+Report the identifier it printed. Exit 1 means nothing was written: say why, from its message. When the file is missing, say so and write nothing; `upgrade.sh` restores it.
+
+Reads run `sqlite3 -readonly changes.db "<query>"`; the views `log_lines` and `task_lines` render each row as one line. Authored text in a filtered read goes through a quoted heredoc instead, with SQL apostrophes doubled (`don''t`).
 
 ---
 
@@ -98,6 +114,6 @@ Verified: [the command you ran and its last output line | none, because X]
 
 - `klawde` : Run the entry protocol at session start.
 - `close` : Run the close protocol at session end or as a mid-session checkpoint.
-- `upgrade_klawde` : Migrate the records after an upgrade.
 - `interrogate` : Interview a plan, decision or idea in rounds until nothing is assumed; records change only on the user's word.
 - `survey` : Find deepening opportunities, report them as HTML outside the project, and interview the user through the one they pick; records change only on the user's word.
+- `kleanup` : Cut history, scrapbooking and needless detail from the documentation and code comments; changes prose only and leaves the diff uncommitted.

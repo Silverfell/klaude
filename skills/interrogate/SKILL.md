@@ -9,15 +9,17 @@ disable-model-invocation: true
 
 Interview the user until the subject has no unstated assumption left. Facts are yours to find; decisions are the user's. Nothing is built and nothing is written to the records during the interview.
 
+Commands run at the project root. `<skill>` is the full path of the folder holding this file; replace it in every command.
+
 ## Steps
 
-1. Check the contract version before anything else:
+1. Check the contract before anything else:
 
 ```sh
-cat CLAUDE.md AGENTS.md 2>/dev/null | grep -q '^<!-- klawde:begin v2 '
+bash <skill>/../klawde/protocol.sh gate
 ```
 
-   No match: stop. "This project's klawde contract is missing or older than this harness (needs v2). Run upgrade.sh from the klawde checkout, then retry." If the same command with `v[3-9]` in place of `v2` matches, stop. "The contract is newer than this harness; run upgrade.sh." Done when the check passed or the protocol stopped.
+   Exit 1: print its message and stop. Done when the gate passed or the protocol stopped.
 
 2. **Subject.** The subject is the text given with the command, else the plan, decision or idea under discussion. When there is neither, ask "What should I interrogate?" and wait. Done when the subject is stated back in one sentence at the top of round 1.
 
@@ -46,7 +48,7 @@ Recommended: <answer>
    - approved work not yet done: a `tasks` row;
    - a choice the code, its comments and the documentation do not show: a `decided` entry.
 
-   Write only what the user approves. SQL writes use the forms in `klawde-sql.md` at the project root, read before the first write; every identifier printed is the one read back from the database in the same statement. "Nothing to record" is a normal outcome; say it. Done when every proposed line has an answer and every approved line is written.
+   Write only what the user approves. Writes to `changes.db` go through `klawde-records.sh` at the project root, as the contract's Writing to the records section gives; every identifier reported is the one it printed. "Nothing to record" is a normal outcome; say it. Done when every proposed line has an answer and every approved line is written.
 
 9. Output this format, then stop:
 

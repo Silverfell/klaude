@@ -128,12 +128,30 @@ LAYOUTS=()
 if [ "$TARGET" != "codex" ]; then LAYOUTS+=(claude); fi
 if [ "$TARGET" != "claude" ]; then LAYOUTS+=(codex); fi
 
+# A log older than the shipped schema needs klawde 2.2's migration, and this
+# upgrade removes the command that runs it, so it stops here. Reading the
+# version is the only database access upgrade.sh makes.
+if [ -f "$TARGET_DIR/changes.db" ]; then
+  have="$(sqlite3 -readonly "$TARGET_DIR/changes.db" 'PRAGMA user_version;' 2>/dev/null || true)"
+  want="$(shipped_schema_version)"
+  case "$have" in
+    ''|*[!0-9]*) ;;
+    *)
+      if [ "$have" -gt 0 ] && [ "$have" -lt "$want" ]; then
+        bad_dest "changes.db is schema v$have; this version needs v$want and ships no migration. Migrate it with klawde 2.2 first: check out commit 08b2a16 in the klawde checkout, run its upgrade.sh and then its upgrade_klawde command; then run this upgrade.sh again."
+      fi ;;
+  esac
+fi
+
 # Preflight: every destination this upgrade writes or removes. The records
-# themselves are never touched here; the `upgrade_klawde` command migrates them.
+# themselves are never written here.
 for name in "${CONTRACT_NAMES[@]}"; do
   if [ -e "$TARGET_DIR/$name" ] || [ -L "$TARGET_DIR/$name" ]; then check_contract_dest "$TARGET_DIR/$name"; fi
 done
 for f in "${KLAWDE_ROOT_FILES[@]}"; do check_dest "$TARGET_DIR/$f"; done
+for f in "${RETIRED_ROOT_FILES[@]}"; do
+  if [ -f "$TARGET_DIR/$f" ] && [ ! -w "$TARGET_DIR" ]; then bad_dest "cannot remove $f: the project directory is not writable."; fi
+done
 for layout in "${LAYOUTS[@]}"; do
   if [ "$layout" = "claude" ]; then set -- "${LEGACY_CLAUDE[@]}"; else set -- "${LEGACY_CODEX[@]}"; fi
   for f in "$@"; do
@@ -153,6 +171,11 @@ while IFS= read -r root; do
       check_dest "$root/skills/$s/SKILL.md"
     fi
   done
+  for s in "${RETIRED_SKILLS[@]}"; do
+    if [ -e "$root/skills/$s" ] && [ ! -w "$root/skills" ]; then
+      bad_dest "cannot remove $(rel "$root")/skills/$s: its directory is not writable."
+    fi
+  done
 done <<< "$(copy_roots "$TARGET")"
 gate_preflight
 
@@ -163,7 +186,7 @@ echo ""
 echo "Upgrading klawde in $TARGET_DIR (target: $TARGET, backups: $BACKUP)"
 echo ""
 
-# klawde-sql.md is klawde's: overwritten, or restored when missing.
+# klawde-records.sh is klawde's: overwritten, or restored when missing.
 refresh_root_file() { # <name>
   local src="$SCRIPT_DIR/template/$1" dst="$TARGET_DIR/$1"
   if [ -e "$dst" ] && cmp -s "$src" "$dst"; then
@@ -193,12 +216,14 @@ apply_contracts
 for f in "${KLAWDE_ROOT_FILES[@]}"; do refresh_root_file "$f"; done
 for layout in "${LAYOUTS[@]}"; do remove_stale "$layout"; done
 while IFS= read -r root; do copy_skills "$root"; done <<< "$(copy_roots "$TARGET")"
+remove_retired_root
 
 trap - EXIT
 echo ""
 echo "Done. Upgrade complete at $TARGET_DIR (target: $TARGET, source version: $(source_version))"
 echo ""
-echo "The upgrade runs in two steps:"
-echo "  1. Run upgrade.sh (this step, done)."
-echo "  2. Start a session (restart one that is open) and run /klawde in Claude Code, or \$klawde in Codex. It sends you to /upgrade_klawde (\$upgrade_klawde) only if changes.db's schema is older than this version's."
+echo "Start a session (restart one that is open) and run /klawde in Claude Code, or \$klawde in Codex."
 echo "guidelines.md is never written by an upgrade. If you do not have one and want it, copy template/guidelines.md from the klawde checkout."
+if grep -q 'klawde-sql\.md' "$TARGET_DIR/guidelines.md" 2>/dev/null; then
+  echo "Your guidelines.md still names klawde-sql.md in Core rule 2; the harness now writes its log through klawde-records.sh."
+fi

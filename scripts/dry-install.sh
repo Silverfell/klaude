@@ -14,6 +14,7 @@ TARGET_DIR="$REPO"
 RUN_BASH="${KLAWDE_BASH:-bash}"
 V="$(klawde_major)"
 LEGACY_COMMIT=04db39b
+V22_COMMIT=08b2a16
 
 # Every throwaway directory is a fresh mktemp -d under one root, removed on exit.
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/klawde-dry.XXXXXX")"
@@ -91,7 +92,8 @@ idempotent() { # <project> <args...>
 expected_files() { # <claude|codex|both>
   {
     echo ./guidelines.md
-    echo ./klawde-sql.md
+    local f
+    for f in "${KLAWDE_ROOT_FILES[@]}"; do echo "./$f"; done
     if [ "$1" != "codex" ]; then echo ./CLAUDE.md; fi
     if [ "$1" != "claude" ]; then echo ./AGENTS.md; fi
     local root s
@@ -107,7 +109,7 @@ expected_files() { # <claude|codex|both>
 
 # 1. The three install modes: file set, block, skill copies, idempotent upgrade.
 mode_case() { # <label> <target> <setup args...>
-  local label="$1" target="$2" d name s root; shift 2
+  local label="$1" target="$2" d name s root f; shift 2
   d="$(newproj)"
   run "$d" setup.sh "$@"
   echo "--- setup.sh $* : find . -type f | sort (.git excluded)"
@@ -121,7 +123,7 @@ mode_case() { # <label> <target> <setup args...>
     fi
   done
   expect "guidelines.md differs from template" same_file "$REPO/template/guidelines.md" "$d/guidelines.md"
-  expect "klawde-sql.md differs from template" same_file "$REPO/template/klawde-sql.md" "$d/klawde-sql.md"
+  for f in "${KLAWDE_ROOT_FILES[@]}"; do expect "$f differs from template" same_file "$REPO/template/$f" "$d/$f"; done
   expect "setup output lacks the skills line" has "The klawde skills are in the project:"
   for root in .claude .agents; do
     [ -d "$d/$root/skills" ] || continue
@@ -168,15 +170,15 @@ expect "no single CLAUDE.md backup" [ "$(count_glob "$d" 'CLAUDE.md.bak.*')" = 1
 for b in "$d"/CLAUDE.md.bak.*; do expect "backup differs from the original" same_file "$WORK/legacy-orig" "$b"; done
 expect "no v1-replaced note" has "was klawde's v1 contract; replaced whole"
 expect "a prompt was shown" lacks "[y/N]"
-expect "klawde-sql.md not written" same_file "$REPO/template/klawde-sql.md" "$d/klawde-sql.md"
+for f in "${KLAWDE_ROOT_FILES[@]}"; do expect "$f not written" same_file "$REPO/template/$f" "$d/$f"; done
 expect "guidelines.md was written" absent "$d/guidelines.md"
 expect "skills not copied" dir_same "$REPO/skills/klawde" "$d/.claude/skills/klawde"
 expect "a skills backup with nothing to save" [ "$(count_glob "$d/.claude" 'skills.bak.*')" = 0 ]
 report "legacy CLAUDE.md (upgrade.sh --claude --backup: replaced without a prompt, stale files gone, skills copied, backup kept)"
 
 # 3. Legacy Codex: AGENTS.md as that commit's rewrite_codex produced it; the
-# backup is forced even under --no-backup, the pre-2.0 skill folders become full
-# copies, and the retired one goes.
+# backup is forced even under --no-backup, the pre-2.0 skill folders of current
+# commands become full copies, and the retired ones go.
 d="$(newproj)"
 fn="$(git -C "$REPO" show "$LEGACY_COMMIT:lib.sh" | awk '/^rewrite_codex\(\) *\{/ { f = 1 } f { print } f && /^}/ { exit }')"
 git -C "$REPO" show "$LEGACY_COMMIT:template/CLAUDE.md" > "$WORK/raw"
@@ -191,9 +193,10 @@ expect "upgrade.sh exited $RC: $(printf '%s' "$OUT" | tail -1)" rc_is 0
 expect "AGENTS.md is not exactly the block" is_block "$d/AGENTS.md"
 expect "pre-2.0 files remain" no_legacy "$d" codex
 expect "retired skill folder remains" absent "$d/.agents/skills/klawdeupgrade"
-for s in klawde close upgrade_klawde; do
+for s in klawde close; do
   expect ".agents/skills/$s is not a full copy" dir_same "$REPO/skills/$s" "$d/.agents/skills/$s"
 done
+expect "retired upgrade_klawde folder remains" absent "$d/.agents/skills/upgrade_klawde"
 expect "no forced AGENTS.md backup" [ "$(count_glob "$d" 'AGENTS.md.bak.*')" = 1 ]
 report "legacy AGENTS.md (upgrade.sh --codex --no-backup: recognized by hash, forced backup, .agents/skills/<name> replaced by full copies)"
 
@@ -337,6 +340,51 @@ expect "exit code $RC, expected 1" rc_is 1
 expect "not asked about the copy" has "already holds different copies of: close"
 expect "files changed after the refused run" same_tree "$snap" "$d"
 report "edited skill copy under setup.sh (stdin closed: exit 1, nothing changed)"
+
+# 12. A 2.2 install on both harnesses. Upgrading one keeps klawde-sql.md while the
+# other contract is still v2, and leaves the other harness's folders alone; upgrading
+# the second removes it. Each upgraded root loses the retired upgrade_klawde folder.
+d="$(newproj)"
+{ printf '<!-- klawde:begin v2 -->\n'; git -C "$REPO" show "$V22_COMMIT:template/contract.md"; printf '<!-- klawde:end -->\n'; } > "$WORK/block22"
+cp "$WORK/block22" "$d/CLAUDE.md"
+cp "$WORK/block22" "$d/AGENTS.md"
+git -C "$REPO" show "$V22_COMMIT:template/klawde-sql.md" > "$d/klawde-sql.md"
+for root in .claude .agents; do
+  for s in klawde close upgrade_klawde interrogate survey kleanup; do
+    mkdir -p "$d/$root/skills/$s"
+    git -C "$REPO" show "$V22_COMMIT:skills/$s/SKILL.md" > "$d/$root/skills/$s/SKILL.md"
+  done
+done
+run "$d" upgrade.sh --claude --no-backup
+expect "upgrade.sh --claude exited $RC: $(printf '%s' "$OUT" | tail -1)" rc_is 0
+expect "CLAUDE.md is not exactly the block" is_block "$d/CLAUDE.md"
+expect "klawde-sql.md removed while AGENTS.md is v2" regular "$d/klawde-sql.md"
+expect "no note that klawde-sql.md was kept" has "Kept klawde-sql.md"
+expect ".claude/skills/upgrade_klawde remains" absent "$d/.claude/skills/upgrade_klawde"
+expect ".agents/skills/upgrade_klawde was touched" regular "$d/.agents/skills/upgrade_klawde/SKILL.md"
+expect "AGENTS.md was touched" same_file "$WORK/block22" "$d/AGENTS.md"
+run "$d" upgrade.sh --codex --no-backup
+expect "upgrade.sh --codex exited $RC: $(printf '%s' "$OUT" | tail -1)" rc_is 0
+expect "AGENTS.md is not exactly the block" is_block "$d/AGENTS.md"
+expect "klawde-sql.md remains after both upgrades" absent "$d/klawde-sql.md"
+expect ".agents/skills/upgrade_klawde remains" absent "$d/.agents/skills/upgrade_klawde"
+for root in .claude .agents; do
+  for s in "${KLAWDE_SKILLS[@]}"; do expect "$root/skills/$s is not a full copy" dir_same "$REPO/skills/$s" "$d/$root/skills/$s"; done
+done
+report "2.2 install on both harnesses (--claude keeps klawde-sql.md for the v2 AGENTS.md; --codex removes it; upgrade_klawde folders go per root)"
+
+# 13. A log older than the shipped schema: upgrade.sh refuses before any write,
+# since it would remove the 2.2 command that migrates it.
+d="$(newproj)"
+run "$d" setup.sh --claude
+git -C "$REPO" show "185c63a:template/changes-schema.sql" | sqlite3 -bail "$d/changes.db"
+snap="$(tmpdir)"; snapshot "$d" "$snap"
+run "$d" upgrade.sh --claude --no-backup
+expect "exit code $RC, expected 1" rc_is 1
+expect "no migration message" has "ships no migration"
+expect "no 'Nothing was changed'" has "Nothing was changed"
+expect "files changed after the refused run" same_tree "$snap" "$d"
+report "pre-v8 changes.db (upgrade.sh refuses: exit 1, nothing changed)"
 
 echo ""
 if [ "$FAILED" -eq 0 ]; then echo "dry-install.sh: all cases passed ($("$RUN_BASH" -c 'echo "bash $BASH_VERSION"'))."; else echo "dry-install.sh: FAILED."; fi

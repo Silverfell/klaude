@@ -5,9 +5,15 @@
 
 # What the scripts install.
 # shellcheck disable=SC2034
-KLAWDE_SKILLS=(klawde close upgrade_klawde interrogate survey kleanup)
+KLAWDE_SKILLS=(klawde close interrogate survey kleanup)
 # shellcheck disable=SC2034
-KLAWDE_ROOT_FILES=(klawde-sql.md)
+KLAWDE_ROOT_FILES=(klawde-records.sh)
+
+# What 2.x shipped and 3.0 does not. upgrade.sh removes a retired skill folder
+# from each root it upgrades, and a retired root file once no contract in the
+# project is older than the current major, since a 2.x contract still uses it.
+RETIRED_SKILLS=(upgrade_klawde)
+RETIRED_ROOT_FILES=(klawde-sql.md)
 
 # Files a pre-2.0 install wrote that 2.0 no longer ships; upgrade.sh removes them.
 # A pre-2.0 .agents/skills/<name>/ of a current command is not listed: copy_skills
@@ -105,6 +111,9 @@ sha256_file() {
 }
 
 klawde_version() { tr -d '[:space:]' < "$SCRIPT_DIR/VERSION"; }
+shipped_schema_version() {
+  sed -n 's/^PRAGMA user_version = \([0-9][0-9]*\);.*/\1/p' "$SCRIPT_DIR/skills/klawde/changes-schema.sql"
+}
 klawde_major() { klawde_version | cut -d. -f1; }
 source_version() {
   printf '%s (git %s)' "$(klawde_version)" "$(git -C "$SCRIPT_DIR" log -1 --format=%h 2>/dev/null || echo unknown)"
@@ -233,13 +242,18 @@ write_block() { # <path> [force]  (force: back up regardless of BACKUP)
 }
 
 # Each skill folder copied whole, replacing an earlier copy; a current one is
-# left alone. BACKUP=yes first saves a replaced folder to <root>/skills.bak.<timestamp>/,
-# beside skills/ because a harness loads whatever sits inside it as a command.
+# left alone, and a retired one is removed. BACKUP=yes first saves a replaced or
+# removed folder to <root>/skills.bak.<timestamp>/, beside skills/ because a
+# harness loads whatever sits inside it as a command.
 copy_skills() { # <dest root: $TARGET_DIR/.claude or $TARGET_DIR/.agents>
-  local root="$1" s backup="" n=0
+  local root="$1" s backup="" n=0 retired
   mkdir -p "$root/skills"
-  for s in "${KLAWDE_SKILLS[@]}"; do
-    if dir_same "$SCRIPT_DIR/skills/$s" "$root/skills/$s"; then
+  for s in "${KLAWDE_SKILLS[@]}" "${RETIRED_SKILLS[@]}"; do
+    retired=no
+    case " ${RETIRED_SKILLS[*]} " in *" $s "*) retired=yes ;; esac
+    if [ "$retired" = yes ]; then
+      if [ ! -e "$root/skills/$s" ] && [ ! -L "$root/skills/$s" ]; then continue; fi
+    elif dir_same "$SCRIPT_DIR/skills/$s" "$root/skills/$s"; then
       echo "The $s skill is already current."
       continue
     fi
@@ -253,9 +267,45 @@ copy_skills() { # <dest root: $TARGET_DIR/.claude or $TARGET_DIR/.agents>
       echo "Backed up $(rel "$root")/skills/$s to $(rel "$backup")/$s."
     fi
     rm -rf "${root:?}/skills/$s"
+    if [ "$retired" = yes ]; then
+      echo "Removed $(rel "$root")/skills/$s (a klawde command this version no longer ships)."
+      continue
+    fi
     cp -R "$SCRIPT_DIR/skills/$s" "$root/skills/$s"
     find "$root/skills/$s" -name .DS_Store -delete
     echo "Copied the $s skill to $(rel "$root")/skills/$s/."
+  done
+}
+
+# True when a CLAUDE.md or AGENTS.md in the project holds a klawde block older
+# than this version's major.
+older_block_present() {
+  local name f maj
+  for name in CLAUDE.md AGENTS.md; do
+    f="$TARGET_DIR/$name"
+    [ -f "$f" ] || continue
+    while IFS= read -r maj; do
+      [ -n "$maj" ] || continue
+      if [ "$maj" -lt "$(klawde_major)" ]; then return 0; fi
+    done <<EOF
+$(tr -d '\r' < "$f" | sed -n 's/^<!-- klawde:begin v\([0-9][0-9]*\) -->$/\1/p')
+EOF
+  done
+  return 1
+}
+
+# Remove each retired root file, unless an older contract still uses it.
+remove_retired_root() {
+  local f
+  for f in "${RETIRED_ROOT_FILES[@]}"; do
+    [ -f "$TARGET_DIR/$f" ] || continue
+    if older_block_present; then
+      echo "Kept $f: a klawde contract in this project is older than v$(klawde_major) and still uses it. Upgrade that one too, and upgrade.sh removes it then."
+      continue
+    fi
+    maybe_backup "$TARGET_DIR/$f"
+    rm -f "$TARGET_DIR/$f"
+    echo "Removed $f (this version writes through klawde-records.sh)."
   done
 }
 

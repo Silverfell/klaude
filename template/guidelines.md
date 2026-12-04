@@ -16,7 +16,7 @@ A default in Scope, Code, Code craft, or Decision Rules may be deviated from whe
 ## Core rules
 
 1. Secrets, credentials and environment-specific values live in config or env, never in code.
-2. All SQL through parameterized queries. No string concatenation into SQL. Ever. (The harness's own `sqlite3` statements follow `klawde-sql.md` instead.)
+2. All SQL through parameterized queries. No string concatenation into SQL. Ever. (The harness writes its own log through `klawde-records.sh` instead.)
 3. Verify before reporting completion (see Completion & Verification).
 
 ---

@@ -1,6 +1,6 @@
 # Klawde
 
-Klawde is a small session harness for Claude Code and Codex. It gives a project three records — a four-field primer, an immutable log of what happened, and a table of approved work that is not finished — and six commands built around them.
+Klawde is a small session harness for Claude Code and Codex. It gives a project three records — a four-field primer, an immutable log of what happened, and a table of approved work that is not finished — and five commands built around them.
 
 ## What it does
 
@@ -33,9 +33,9 @@ cd /path/to/your/project
 It writes into the project:
 
 - the klawde contract, as a block between `<!-- klawde:begin v<major> -->` and `<!-- klawde:end -->`, where `<major>` is the major version in this repo's `VERSION` file, into `CLAUDE.md` (Claude Code) and/or `AGENTS.md` (Codex). The block is identical in both files.
-- the six command folders, into `.claude/skills/` and/or `.agents/skills/`. They are klawde's, and `upgrade.sh` replaces them, so rules of your own belong below the block or in `guidelines.md`. When different copies are already there, setup asks before replacing them.
+- the five command folders, into `.claude/skills/` and/or `.agents/skills/`. The `klawde` folder also holds `protocol.sh`, the script that runs the commands' mechanical steps: checks, counts and file lists. The folders are klawde's, and `upgrade.sh` replaces them, so rules of your own belong below the block or in `guidelines.md`. When different copies are already there, setup asks before replacing them.
 - `guidelines.md`. It is yours from then on; when one already exists and differs, setup asks before overwriting it.
-- `klawde-sql.md`, the forms the agent uses to read and write the log.
+- `klawde-records.sh`, the script every write to the log and the tasks goes through.
 
 When `CLAUDE.md` or `AGENTS.md` already exists and is yours, setup asks before touching it; on yes, it backs the file up beside itself as `<file>.bak.<timestamp>`, puts the klawde block at the top, and leaves your content below it, unchanged. A whole-file klawde contract from before 2.0 is replaced by the block, with a backup beside it; one you added lines to is replaced only after you confirm, and your lines stay in the backup. Say no to either question and the file is left as it was, and the commands stop until it carries the block.
 
@@ -43,7 +43,7 @@ Setup checks every destination before writing anything, and stops if a prompt is
 
 ### 2. Restart and run the entry command
 
-Restart any open session in the project, since commands and the contract load at session start, then run the `klawde` command. Commands are typed `/klawde` in Claude Code and `$klawde` in Codex; the same goes for the other five (`/close` and `$close`, and so on).
+Restart any open session in the project, since commands and the contract load at session start, then run the `klawde` command. Commands are typed `/klawde` in Claude Code and `$klawde` in Codex; the same goes for the other four (`/close` and `$close`, and so on).
 
 ## The commands
 
@@ -55,10 +55,6 @@ Run it at the start of every session. (The name avoids colliding with Claude Cod
 
 Run it at the end of a session, or mid-session as a checkpoint. It is a sweep, not a reconstruction: it logs finished work that was not logged as it happened, closes any completed task that still has a row, updates any brief field whose fact changed, and reports the new serials and the open task count. When a record is missing it stops and sends you to the `klawde` command.
 
-### `upgrade_klawde`
-
-Run it after `upgrade.sh`, and only when the `klawde` command tells you the log's schema is older. It backs up `changes.db`, rewrites the log to the new schema, drops the retired tables, offers each open concern as a task, walks you through the brief's four fields, and offers `guidelines.md` if you have none.
-
 ### `interrogate`
 
 Run it on a plan, a decision or an idea, or with nothing to take the one under discussion. It interviews you in rounds: each round is a numbered list of questions with a recommended answer under each, worded so "yes" accepts it, and you may answer by number. Facts it looks up itself in the code, the records and command output; only decisions are asked of you. It ends when nothing is left assumed and you confirm the list of settled decisions. Then it proposes each line worth keeping as the exact text with its home — a `Key decisions` line, a task, or a `decided` entry — and writes only what you approve. "Nothing to record" is a normal outcome. It builds nothing, and it runs only when you invoke it.
@@ -69,7 +65,7 @@ Run it in a spare moment, or before a big change with the change named. It looks
 
 ### `kleanup`
 
-Run it when the documentation and code comments have filled up with stories, naming paths or an area, or nothing for the whole tree. It cuts history (how something came to be, rather than what it is), scrapbooking (working notes, pasted output, commented-out code) and needless detail (text that is true but changes nothing for a reader). A fact inside such a passage stays, in the present tense, and only the story around it goes. Running the command is your approval: there is no review step, and it needs a clean git tree so every cut is recoverable. It leaves executable code, open-work markers such as `TODO`, decision records, changelogs, release notes, the records, `guidelines.md`, `klawde-sql.md` and the klawde block alone, and anything it is unsure about stays. A statement the code contradicts stays too, and is reported. It ends with measured counts and the list of deleted files, and leaves the diff uncommitted: commit it to keep it, or undo all of it with `git restore -- . ':!changes.db' ':!BRIEFING.md'`, which leaves the records as they are.
+Run it when the documentation and code comments have filled up with stories, naming paths or an area, or nothing for the whole tree. It cuts history (how something came to be, rather than what it is), scrapbooking (working notes, pasted output, commented-out code) and needless detail (text that is true but changes nothing for a reader). A fact inside such a passage stays, in the present tense, and only the story around it goes. Running the command is your approval: there is no review step, and it needs a clean git tree so every cut is recoverable. It leaves executable code, open-work markers such as `TODO`, decision records, changelogs, release notes, the records, `guidelines.md`, `klawde-records.sh`, the klawde command folders and the klawde block alone, and anything it is unsure about stays. A statement the code contradicts stays too, and is reported. It ends with measured counts and the list of deleted files, and leaves the diff uncommitted: commit it to keep it, or undo all of it with `git restore -- . ':!changes.db' ':!BRIEFING.md'`, which leaves the records as they are.
 
 ## The records
 
@@ -96,7 +92,7 @@ A SQLite database in the project root, committed like any other project file, ho
 
 Not everything is logged; the code and its documentation carry most of it. A session reads the last five entries and stops. Older history is queried when a question calls for it, never skimmed for background, and nothing is ever pruned.
 
-`tasks` is approved, unfinished work: `id`, `date`, `task`, one line each, no priority and no ordering. A row appears when you approve work and is deleted when that work is done or abandoned; a completed one becomes a `done` entry. The agent may edit a row's text as it learns more, and says so. A defect it finds is reported in conversation and becomes a row only if you want it fixed.
+`tasks` is approved, unfinished work: `id`, `date`, `task`, one line each, no priority and no ordering. A row appears when you approve work and is deleted when that work is done or abandoned; a completed one becomes a `done` entry, written in the same transaction that deletes the row, and that is the only way a `done` entry is written. The agent may edit a row's text as it learns more, and says so. A defect it finds is reported in conversation and becomes a row only if you want it fixed.
 
 Both tables render through a view, so a read is one command:
 
@@ -108,15 +104,13 @@ sqlite3 -readonly changes.db "SELECT line FROM log_lines ORDER BY serial DESC LI
 
 How code is written in this project: deviation labels, the core code rules, scope and communication, code and code craft, tools, architecture, reviews, decision rules and verification. It ships with klawde's defaults and is yours from that moment. `upgrade.sh` never writes it, not even when it is absent: deleting the file is how you turn those rules off. The commands read it when it is there and say nothing when it is gone.
 
-### `klawde-sql.md`
+### `klawde-records.sh`
 
-The forms the agent uses for every read and write of `changes.db`. It belongs to the harness: `setup.sh` writes it, `upgrade.sh` overwrites it. Do not edit it. When it is missing, the agent runs no SQL and says so; `upgrade.sh` restores it.
+The script the agent uses for every write to `changes.db`: it appends entries, adds and edits tasks, completes a task (writing its `done` entry and deleting the row in one transaction), and drops a task. The agent passes text on stdin and the script does the SQL quoting. It prints the identifier the database assigned, and when a write fails, or a task id does not exist, it writes nothing and exits 1. Reads stay plain `sqlite3 -readonly` queries. It belongs to the harness: `setup.sh` writes it, `upgrade.sh` overwrites it. Do not edit it. When it is missing, the agent writes nothing and says so; `upgrade.sh` restores it.
 
 ## Upgrading
 
-An upgrade is up to two steps, in this order.
-
-First, update your checkout of this repo and, from the project directory, run the upgrade script:
+Update your checkout of this repo and, from the project directory, run the upgrade script:
 
 ```bash
 git -C /path/to/klaude pull
@@ -130,9 +124,13 @@ git -C /path/to/klaude pull
 /path/to/klaude/upgrade.sh --insert         # add the block to a file of yours without asking
 ```
 
-It re-stamps the klawde block in `CLAUDE.md` and/or `AGENTS.md`, overwrites `klawde-sql.md`, replaces the six command folders, and removes the command files and schema copies a pre-2.0 install left in the project. It backs up what it overwrites when you say so, and always when it replaces a whole pre-2.0 contract. A command folder it replaces is saved to `.claude/skills.bak.<timestamp>/` or `.agents/skills.bak.<timestamp>/`, outside `skills/` so it does not load as a second copy of the command. A pre-2.0 contract you added lines to is replaced only after you confirm, and your lines stay in the backup. It touches no record: `changes.db`, `BRIEFING.md` and `guidelines.md` are left as they are.
+It re-stamps the klawde block in `CLAUDE.md` and/or `AGENTS.md`, overwrites `klawde-records.sh`, replaces the five command folders, and removes what earlier versions left: the command files and schema copies of a pre-2.0 install, and the `upgrade_klawde` folder of a 2.x install. It removes `klawde-sql.md` once no contract in the project is older than this version, since a 2.x contract still uses it: upgrading one harness of a two-harness project leaves the other working until you upgrade it too. It backs up what it overwrites when you say so, and always when it replaces a whole pre-2.0 contract. A command folder it replaces is saved to `.claude/skills.bak.<timestamp>/` or `.agents/skills.bak.<timestamp>/`, outside `skills/` so it does not load as a second copy of the command. A pre-2.0 contract you added lines to is replaced only after you confirm, and your lines stay in the backup. It touches no record: `changes.db`, `BRIEFING.md` and `guidelines.md` are left as they are.
 
-Second, start a session and run the `klawde` command. If it says the log's schema is older, run the `upgrade_klawde` command once. The migration keeps every entry with its serial and date, types them all `done`, folds the old `refs` text into the description, drops the retired tables, and rewrites the brief with your approval on each field. It backs the database up first and says where.
+Then start a session and run the `klawde` command.
+
+From 2.x, nothing in the records changes and `upgrade.sh` is the whole upgrade. Your `guidelines.md` is not rewritten; if its Core rule 2 names `klawde-sql.md`, change that to `klawde-records.sh` (upgrade.sh says so when it does).
+
+A log older than schema v8 (klawde before 2.0) needs klawde 2.2's migration first, since this version ships none: in your klawde checkout, check out commit `08b2a16`, run its `upgrade.sh` and then its `upgrade_klawde` command in a session, then upgrade to this version. `upgrade.sh` refuses such a log and changes nothing.
 
 Edit `CLAUDE.md` and `AGENTS.md` outside the klawde markers. Anything between them, and anything in the command folders, is overwritten on every upgrade; rules of your own belong below the block or in `guidelines.md`.
 
@@ -150,6 +148,6 @@ Edit `CLAUDE.md` and `AGENTS.md` outside the klawde markers. Anything between th
 
 ## Requirements
 
-- The `sqlite3` CLI, on your PATH. It is preinstalled on macOS and packaged on every mainstream Linux distribution.
+- bash, and the `sqlite3` CLI on your PATH. Both are preinstalled on macOS; `sqlite3` is packaged on every mainstream Linux distribution.
 - For `survey` reports, a browser with a network connection: the page loads two scripts from a CDN. Ask for an offline report and you get one with no scripts.
 - For `kleanup`, a git repository with a clean tree.
