@@ -27,16 +27,17 @@ bash <skill>/../klawde/protocol.sh gate
 
 4. **Facts first.** Settle every fact a frontier question needs before the round is posted. A fact found in one file or one command is looked up now: `BRIEFING.md`, `guidelines.md`, the repository, command output, a targeted read of `changes.db`. A wider lookup goes to a background subagent with the question and the paths to read, returning the answer and the files it rests on. Where the harness offers no subagents, do this inline in the same form, before the round. A running lookup is an unsettled prerequisite: the questions downstream of it wait, and the rest of the frontier is asked now. A fact is never asked of the user. Done when every question rests only on settled facts or on the user's choice.
 
-5. **Round.** Ask the whole frontier, numbered, with your recommended answer under each question, worded so "yes" accepts it. Stop and wait. Form:
+5. **Round.** Preview the whole frontier as a numbered list of titles, then ask its questions one at a time, in order, each with your recommended answer under it, worded so "yes" accepts it. The preview and the first question go out together; wait for each answer before asking the next. Form:
 
 ```
 Round <N>
+<n>. <title>
 
 Q<n>. <title>: <question, with the options where there are options>
 Recommended: <answer>
 ```
 
-   One blank line between questions. Plain text, no emoji. The user may answer by number.
+   One preview line per question. Plain text, no emoji. Done when every question in the round has an answer.
 
 6. **Recompute.** The answers settle decisions. Recompute the frontier from scratch and return to step 4. An answer you supplied yourself, or an assumption nobody stated, is not a settled decision. When an answer shows an earlier decision was wrong, reopen that branch in the next round and say so. Done when the next round is posted or the frontier is empty.
 

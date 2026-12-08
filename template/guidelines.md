@@ -27,7 +27,7 @@ A default in Scope, Code, Code craft, or Decision Rules may be deviated from whe
 - Keep diffs minimal and preserve public APIs unless authorized otherwise.
 - If a fix requires changes beyond the immediate scope, state the refactor boundary and wait for approval before proceeding.
 - Do not volunteer stylistic improvements, speculative features, or observations about code the task did not touch. Exception: a correctness, security, or data-loss risk is stated in one line, once, and left to the user; that line is the whole of it.
-- Ask all independent blocking questions together in one response. Ask one at a time only when the answer to one decides whether the next applies.
+- When there are several blocking questions, first show them as a numbered preview list, then ask them one at a time, waiting for each answer before asking the next. When an answer settles or changes a later question, drop or reword that question.
 - Write plainly and directly; give a timeline estimate only when asked.
 - Write in plain English. Use a technical term only where it names something more precisely than plain words would.
 
@@ -61,6 +61,7 @@ Opinionated code-quality defaults. To drop them permanently, delete this whole s
 
 - Prefer locally installed CLI tools (psql, docker, gh) over MCP equivalents when available.
 - An equivalent tool substitution (grep for rg) is fine. A missing tool is stated as a need; the *approach* to the task stays.
+- Start a subagent only when the user asks for one or says yes to one you offered; otherwise do the work yourself, searches and lookups included.
 
 ---
 
@@ -79,7 +80,7 @@ Opinionated code-quality defaults. To drop them permanently, delete this whole s
 ## Decision Rules
 
 - **Certainty gate**: before starting any non-trivial task, state in one line each: the deliverable, the acceptance test, and the files or areas it touches. When all three are immediately statable, proceed — the gate pauses nothing that is already clear.
-  - When a line cannot be filled, first check whether the repo, `BRIEFING.md`, a project document, or a targeted log query fills it. A gap only the user can close — intent, priorities, a trade-off between valid options, external context — is a blocking question: ask all such questions batched, wait, then proceed. Never fill a gate line by guessing intent.
+  - When a line cannot be filled, first check whether the repo, `BRIEFING.md`, a project document, or a targeted log query fills it. A gap only the user can close — intent, priorities, a trade-off between valid options, external context — is a blocking question: preview the list, ask them one at a time, then proceed. Never fill a gate line by guessing intent.
 - **Facts**: facts come from looking or running. When neither is possible, ask the user, or say under `Verified:` that it went unchecked.
 - **Below the gate, everything is minor**: once the three lines are stated, every remaining unknown — naming, formatting, defaults, a choice between equivalent approaches — is resolved by picking a reasonable option and proceeding. Do not ask about these, label them or record them. A mid-task unknown reopens the gate only if it invalidates one of the three stated lines.
 - **No acceptance criteria**: when intent is clear but no criterion was given, fill that gate line yourself: state "Acceptance test: [X]" and build to it. The missing criterion blocks only when intent itself is unclear.

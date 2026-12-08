@@ -22,7 +22,7 @@ Judge each passage against the current code, by what it is about and never by th
 ## What stays
 
 - A fact inside a flagged passage. A reason, limit or warning that still holds stays where it is, in the present tense, and only the story around it goes. A reduction only cuts; it adds no claim. A decision carried by a comment stays carried.
-- The records and harness files: `BRIEFING.md`, `changes.db`, `guidelines.md`, `klawde-records.sh`, the klawde command folders, and the marked klawde contract block wherever it sits.
+- The records and harness files: `BRIEFING.md`, `changes.db`, `guidelines.md`, `klawde-records.sh`, the klawde command folders, the marked klawde contract block wherever it sits, and klawde's backups: `<file>.bak.<timestamp>` files and `skills.bak.<timestamp>` folders.
 - Documents whose purpose is history: decision records, changelogs, release notes.
 - Text a tool or a rule reads: pragmas, directives, shebangs, `TYPE:` and `REASON:` labels, license text, documentation examples that run.
 - Markers of open work. Whether they are worth doing is the user's call, not this command's.
@@ -47,7 +47,7 @@ bash <skill>/../klawde/protocol.sh gate --records --clean-tree
 bash <skill>/../klawde/protocol.sh kleanup-scope <paths, or nothing>
 ```
 
-   It lists the tracked text files outside the records and harness files, then `Files: <N>`. Drop the files the rest of What stays exempts, and state the remaining count in one line. Done when the scope is a list of files with a count.
+   It lists the tracked text files outside the records, harness files and klawde's backups, then `Files: <N>`. Drop the files the rest of What stays exempts, and state the remaining count in one line. Done when the scope is a list of files with a count.
 
 3. **Sweep by subagent.** Dispatch one subagent per area, in parallel, and wait for all of them. Each brief carries, verbatim: the Classes and What stays sections; the `Key decisions` line; the area's files; the instruction to read every file whole and change nothing; and this return form, starting with the files read, then one block per candidate:
 
@@ -73,7 +73,7 @@ Keeps: <the sentence that remains | nothing>
 bash <skill>/../klawde/protocol.sh kleanup-verify
 ```
 
-   It unstages whatever is staged, then restores every file that grew, is binary, is a harness file or had its klawde block changed, and prints `Restored`, `Records changed`, `Untracked`, `Diff` and `Deleted files`; every entry it names joins `Reported`. Then run the project's own lint, build and test commands. Done when the measurement is printed and the commands have run.
+   It unstages whatever is staged, then restores every file that grew, is binary, is a harness file or a klawde backup, or had its klawde block changed, and prints `Restored`, `Records changed`, `Untracked`, `Diff` and `Deleted files`; every entry it names joins `Reported`. Then run the project's own lint, build and test commands. Done when the measurement is printed and the commands have run.
 
 7. Output this format, then stop:
 

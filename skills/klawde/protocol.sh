@@ -4,6 +4,11 @@
 # Exit 0: done. Exit 1: stop; stderr holds the message to print. Exit 2: usage error.
 # It performs fixed operations and exact measurements only; it judges no content.
 set -euo pipefail
+# Text tools compare bytes: under a UTF-8 locale, macOS tr, sed and awk stop at a
+# byte that is not valid UTF-8 in a project file. The caller's value is kept for
+# the browser survey-open starts.
+CALLER_LC_ALL="${LC_ALL-}"
+export LC_ALL=C
 
 CONTRACT_MAJOR=3
 KLAWDE_SKILLS=(klawde close interrogate survey kleanup)
@@ -154,7 +159,7 @@ cmd_close_begin() {
 
 cmd_close_end() {
   local n lo hi
-  [ $# -eq 1 ] && is_int "$1" || usage
+  if [ $# -ne 1 ] || ! is_int "$1"; then usage; fi
   need_records
   read -r n lo hi <<EOF
 $(q "SELECT count(*) || ' ' || coalesce(min(serial), 0) || ' ' || coalesce(max(serial), 0) FROM entries WHERE serial > $1;")
@@ -176,12 +181,23 @@ is_harness() {
   done
   return 1
 }
+# klawde's backups, as the installers name them: <file>.bak.<YYYYMMDD-HHMMSS>[.<n>]
+# beside a file, and skills.bak.<timestamp>/ beside skills/. Never cut; a change is restored.
+is_backup() {
+  local ts='[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]'
+  # shellcheck disable=SC2254
+  case "$1" in
+    *.bak.$ts|*.bak.$ts.*) return 0 ;;
+    .claude/skills.bak.*/*|.agents/skills.bak.*/*) return 0 ;;
+  esac
+  return 1
+}
 
 cmd_kleanup_scope() {
   local f n=0
   in_git || stop "kleanup needs a git repository."
   while IFS= read -r -d '' f; do
-    if is_record "$f" || is_harness "$f"; then continue; fi
+    if is_record "$f" || is_harness "$f" || is_backup "$f"; then continue; fi
     printf '%s\n' "$f"
     n=$((n + 1))
   done < <(git grep -I -l -z -e '' -- "$@" || true)
@@ -209,6 +225,7 @@ cmd_kleanup_verify() {
     if is_record "$path"; then records="${records:+$records, }$path"; continue; fi
     reason=""
     if is_harness "$path"; then reason="harness file"
+    elif is_backup "$path"; then reason="klawde backup"
     elif [ "$add" = "-" ]; then reason="binary"
     elif [ "$add" -gt "$del" ]; then reason="grew ($add added, $del removed)"
     elif block_changed "$path"; then reason="klawde block changed"
@@ -264,7 +281,11 @@ cmd_survey_open() {
     Linux)
       if command -v xdg-open >/dev/null 2>&1; then
         # In the background: some xdg-open setups wait until the browser exits.
-        xdg-open "$1" >/dev/null 2>&1 &
+        # The browser gets the caller's locale, not the scripts' C.
+        (
+          if [ -n "$CALLER_LC_ALL" ]; then export LC_ALL="$CALLER_LC_ALL"; else unset LC_ALL; fi
+          xdg-open "$1" >/dev/null 2>&1 &
+        )
         echo "Handed to xdg-open: $1"
       else
         echo "Not opened (no xdg-open): $1"

@@ -10,7 +10,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT_DIR="$REPO"
-# shellcheck source=../lib.sh
+# shellcheck source=SCRIPTDIR/../lib.sh
 . "$REPO/lib.sh"
 
 MODE="print"
@@ -26,11 +26,12 @@ trap 'rm -rf "$WORK"' EXIT
 
 # The rewrite_codex function as a commit defined it, or nothing.
 rewrite_at() { # <commit>
-  local src
+  local src text
   for src in lib.sh setup.sh; do
-    if git -C "$REPO" cat-file -e "$1:$src" 2>/dev/null &&
-       git -C "$REPO" show "$1:$src" | grep -q '^rewrite_codex() *{'; then
-      git -C "$REPO" show "$1:$src" | awk '/^rewrite_codex\(\) *\{/ { f = 1 } f { print } f && /^}/ { exit }'
+    git -C "$REPO" cat-file -e "$1:$src" 2>/dev/null || continue
+    text="$(git -C "$REPO" show "$1:$src")"
+    if grep -q '^rewrite_codex() *{' <<< "$text"; then
+      awk '/^rewrite_codex\(\) *\{/ { f = 1 } f { print } f && /^}/ { exit }' <<< "$text"
       return 0
     fi
   done

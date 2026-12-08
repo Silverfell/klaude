@@ -92,6 +92,7 @@ if [ -z "$TARGET" ]; then
   if [ -n "$DETECTED" ]; then
     echo "[Enter for detected: $DETECTED]"
   fi
+  sel=""
   prompt_read sel
   case "$sel" in
     1|claude) TARGET="claude" ;;
@@ -109,6 +110,7 @@ fi
 
 if [ -z "$BACKUP" ]; then
   echo "Create .bak backups before overwriting? [Y/n]"
+  ans=""
   prompt_read ans
   case "$ans" in
     n|N|no|No) BACKUP="no" ;;
@@ -223,7 +225,12 @@ echo ""
 echo "Done. Upgrade complete at $TARGET_DIR (target: $TARGET, source version: $(source_version))"
 echo ""
 echo "Start a session (restart one that is open) and run /klawde in Claude Code, or \$klawde in Codex."
-echo "guidelines.md is never written by an upgrade. If you do not have one and want it, copy template/guidelines.md from the klawde checkout."
+if [ ! -f "$TARGET_DIR/guidelines.md" ]; then
+  echo "guidelines.md is never written by an upgrade. If you do not have one and want it, copy template/guidelines.md from the klawde checkout."
+elif ! cmp -s "$SCRIPT_DIR/template/guidelines.md" "$TARGET_DIR/guidelines.md"; then
+  echo "guidelines.md is never written by an upgrade, and yours differs from klawde's current defaults. To compare them:"
+  printf '  diff guidelines.md %q\n' "$SCRIPT_DIR/template/guidelines.md"
+fi
 if grep -q 'klawde-sql\.md' "$TARGET_DIR/guidelines.md" 2>/dev/null; then
   echo "Your guidelines.md still names klawde-sql.md in Core rule 2; the harness now writes its log through klawde-records.sh."
 fi

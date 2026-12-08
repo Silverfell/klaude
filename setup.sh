@@ -57,6 +57,7 @@ if [ -z "$TARGET" ]; then
   echo "[1] claude"
   echo "[2] codex"
   echo "[3] both"
+  sel=""
   prompt_read sel
   case "$sel" in
     1|claude) TARGET="claude" ;;

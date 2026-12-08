@@ -4,12 +4,14 @@
 # mode and one PASS/FAIL line per case; exits 1 when any case fails.
 #   scripts/dry-install.sh                    run with the bash on PATH
 #   KLAWDE_BASH=/bin/bash scripts/dry-install.sh   run the scripts under another bash (macOS 3.2)
+# The check helpers (same_file, has, rc_is, ...) are called by name through expect.
+# shellcheck disable=SC2329
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT_DIR="$REPO"
 TARGET_DIR="$REPO"
-# shellcheck source=../lib.sh
+# shellcheck source=SCRIPTDIR/../lib.sh
 . "$REPO/lib.sh"
 RUN_BASH="${KLAWDE_BASH:-bash}"
 V="$(klawde_major)"
@@ -49,8 +51,8 @@ files_of() { (cd "$1" && find . -path ./.git -prune -o \( -type f -o -type l \) 
 same_file() { cmp -s "$1" "$2"; }
 is_block() { cmp -s "$BLOCK" "$1"; }
 one_marker() { [ "$(grep -c "^<!-- klawde:begin v$V -->" "$1")" = "1" ]; }
-has() { printf '%s\n' "$OUT" | grep -qF -- "$1"; }
-lacks() { ! printf '%s\n' "$OUT" | grep -qF -- "$1"; }
+has() { grep -qF -- "$1" <<< "$OUT"; }
+lacks() { ! grep -qF -- "$1" <<< "$OUT"; }
 rc_is() { [ "$RC" = "$1" ]; }
 absent() { [ ! -e "$1" ] && [ ! -L "$1" ]; }
 regular() { [ -f "$1" ] && [ ! -L "$1" ]; }
@@ -245,6 +247,7 @@ report "legacy-edited older CLAUDE.md (397b28b + one line; stdin closed: exit 1,
 
 # 5. Foreign: the user's text stays below the block, byte for byte, through setup and upgrade.
 d="$(newproj)"
+# shellcheck disable=SC2016
 printf '# My project\n\nRules with `code`, $HOME and a CRLF line\r\nand no final newline' > "$d/CLAUDE.md"
 cp "$d/CLAUDE.md" "$WORK/foreign-orig"
 run "$d" setup.sh --claude
@@ -387,5 +390,6 @@ expect "files changed after the refused run" same_tree "$snap" "$d"
 report "pre-v8 changes.db (upgrade.sh refuses: exit 1, nothing changed)"
 
 echo ""
+# shellcheck disable=SC2016
 if [ "$FAILED" -eq 0 ]; then echo "dry-install.sh: all cases passed ($("$RUN_BASH" -c 'echo "bash $BASH_VERSION"'))."; else echo "dry-install.sh: FAILED."; fi
 exit "$FAILED"

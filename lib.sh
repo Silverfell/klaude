@@ -3,6 +3,11 @@
 # and setting TARGET_DIR. The scripts in scripts/ source it too, for the arrays
 # and the contract helpers.
 
+# Text tools compare bytes: under a UTF-8 locale, macOS tr, sed and awk stop at a
+# byte that is not valid UTF-8, and a contract file holding one would not be
+# recognized as klawde's.
+export LC_ALL=C
+
 # What the scripts install.
 # shellcheck disable=SC2034
 KLAWDE_SKILLS=(klawde close interrogate survey kleanup)
